@@ -154,15 +154,18 @@
       return;
     }
 
-    if (event.target === start) {
+    const engineStartButton = event.target.closest('#cdEngineStart');
+    if (engineStartButton) {
       if (!ready()) {
         say('Start inhibited. Enable both batteries and fuel pumps.', 'warn');
         return;
       }
       sendKey('i', 'KeyI');
       start.disabled = true;
-      start.textContent = 'START SENT';
-      start.querySelector('small').textContent = 'BOTH ENGINES';
+      start.replaceChildren(document.createTextNode('START SENT'));
+      const startNote = document.createElement('small');
+      startNote.textContent = 'BOTH ENGINES';
+      start.appendChild(startNote);
       say('Engine-start command sent to the simulator (I). Watch the main flight display for aircraft response.', 'good');
     }
   });
