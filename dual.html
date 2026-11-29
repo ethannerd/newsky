@@ -206,7 +206,8 @@ function drawPortrait(p,stale){
 }
 function draw(p){
  const portrait=window.innerHeight>window.innerWidth;
- const stale=Date.now()-lastReceived>5000;
+ const telemetryAt=val(p.updatedAt,lastReceived);
+ const stale=Date.now()-telemetryAt>5000;
  if(portrait)drawPortrait(p,stale);else drawLandscape(p,stale);
 }
 function showConnect(message){
@@ -221,8 +222,9 @@ async function poll(){
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Connection unavailable.');
   lastPlayer=data.player;lastReceived=Date.now();failures=0;
-  $('connection').textContent='● LIVE · '+String(lastPlayer.callsign||'PILOT');
-  $('connection').style.color='#9bff89';
+  const telemetryFresh=Date.now()-val(lastPlayer.updatedAt,lastReceived)<=5000;
+  $('connection').textContent=(telemetryFresh?'● LIVE · ':'● STALE · ')+String(lastPlayer.callsign||'PILOT');
+  $('connection').style.color=telemetryFresh?'#9bff89':'#ffd277';
   $('connectOverlay').hidden=true;
   draw(lastPlayer);
  }catch(error){
