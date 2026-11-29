@@ -19,7 +19,7 @@ canvas{display:block;width:100%;height:100%}
 #wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse,#13243a,#05090f 70%);padding:20px}
 #wait h1{font-size:clamp(20px,4vw,34px);letter-spacing:4px;margin:0 0 10px;color:var(--cyan)}
 #wait p{font-size:13px;color:#a9bacb;max-width:360px;line-height:1.6}
-#pairInput{width:180px;margin:10px auto;padding:12px;background:#08111b;border:1px solid #34516a;border-radius:8px;color:#fff;font:800 20px monospace;letter-spacing:5px;text-align:center;text-transform:uppercase}
+#pairInput{width:min(100%,300px);margin:10px auto;padding:12px;background:#08111b;border:1px solid #34516a;border-radius:8px;color:#fff;font:800 20px monospace;letter-spacing:5px;text-align:center;text-transform:uppercase}
 #pairButton{padding:11px 18px;border:0;border-radius:8px;background:#22d3ee;color:#031019;font-weight:900;letter-spacing:1px}
 #err{color:#fca5a5;min-height:18px;font-size:12px}
 footer{height:18px;flex:none;text-align:center;color:#586b7e;font:9px monospace;letter-spacing:1px}
@@ -34,7 +34,7 @@ footer{height:18px;flex:none;text-align:center;color:#586b7e;font:9px monospace;
     <div id="wait">
       <h1>DUAL FLIGHT DECK</h1>
       <p>Enter the pairing code shown on your simulator to connect this device as the live PFD.</p>
-      <input id="pairInput" maxlength="8" autocomplete="one-time-code" inputmode="text" aria-label="Pairing code">
+      <input id="pairInput" maxlength="12" autocomplete="one-time-code" inputmode="text" aria-label="Pairing code">
       <button id="pairButton" type="button">CONNECT PFD</button>
       <div id="err"></div>
     </div>
@@ -112,7 +112,7 @@ async function poll(){
  }
  if(last)draw(last);
 }
-$('pairButton').addEventListener('click',()=>{code=$('pairInput').value.trim().toUpperCase();if(!/^[A-F0-9]{8}$/.test(code)){$('err').textContent='Enter the 8-character pairing code.';return}history.replaceState(null,'','?code='+code);$('err').textContent='Connecting…';poll()});
+$('pairButton').addEventListener('click',()=>{code=$('pairInput').value.trim().toUpperCase();if(!/^[A-F0-9]{12}$/.test(code)){$('err').textContent='Enter the 8-character pairing code.';return}history.replaceState(null,'','?code='+code);$('err').textContent='Connecting…';poll()});
 if(code){$('pairInput').value=code;$('wait').hidden=true;poll()}
 setInterval(poll,250);
 })();
