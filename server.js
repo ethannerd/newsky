@@ -172,7 +172,7 @@ app.post('/api/dual/sessions', (req, res) => {
   const matches = [...players.values()].filter((p) => p.joined && p.callsign === callsign);
   if (!matches.length) return res.status(409).json({ error: 'That callsign is not connected to multiplayer. Start the flight and connect to Global Multiplayer first.' });
   if (matches.length > 1) return res.status(409).json({ error: 'More than one pilot is using that callsign. Choose a unique callsign and reconnect.' });
-  const code = crypto.randomBytes(4).toString('hex').toUpperCase();
+  const code = crypto.randomBytes(6).toString('hex').toUpperCase();
   dualSessions.set(code, { playerId: matches[0].id, expiresAt: Date.now() + 2 * 60 * 60 * 1000 });
   if (dualSessions.size > 500) {
     for (const [key, session] of dualSessions) if (session.expiresAt <= Date.now()) dualSessions.delete(key);
@@ -182,7 +182,7 @@ app.post('/api/dual/sessions', (req, res) => {
 });
 
 app.get('/api/dual/sessions/:code/state', (req, res) => {
-  const code = String(req.params.code || '').toUpperCase().replace(/[^A-F0-9]/g, '').slice(0, 8);
+  const code = String(req.params.code || '').toUpperCase().replace(/[^A-F0-9]/g, '').slice(0, 12);
   const session = dualSessions.get(code);
   if (!session || session.expiresAt <= Date.now()) {
     dualSessions.delete(code);
