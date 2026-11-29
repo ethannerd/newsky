@@ -1689,6 +1689,25 @@ body.pfd-hidden #compass {
   body.mobile #respawnBtn,body.mobile #replayBtn,body.mobile #wxFlash{display:none !important}
   body.mobile #tbRow .tb[data-tap="KeyC"],body.mobile #tbRow .tb[data-tap="KeyM"]{display:none !important}
   body.mobile #tbRow{grid-template-columns:repeat(5,1fr) !important}
+
+/* Dual-device flight deck pairing dialog */
+.dualModal{position:fixed;inset:0;z-index:100100;background:rgba(2,6,15,.82);backdrop-filter:blur(12px);display:grid;place-items:center;padding:18px}
+.dualModal[hidden]{display:none}
+.dualModalCard{position:relative;width:min(480px,94vw);padding:28px;border:1px solid rgba(34,211,238,.5);border-radius:18px;background:linear-gradient(145deg,#111e34,#08111f);box-shadow:0 24px 80px #000b;color:#e6edf6}
+.dualModalCard h2{font-size:22px;line-height:1.2;margin:8px 0 12px}
+.dualModalCard p{font-size:13px;line-height:1.6;color:#a9bad0;margin-bottom:18px}
+.dualEyebrow,.dualCodeLabel{font:800 10px/1.4 system-ui;letter-spacing:2px;color:#22d3ee}
+.dualModalCard label{display:block;font-size:10px;font-weight:800;letter-spacing:1.5px;color:#7dd3fc;margin-bottom:7px}
+.dualModalCard input{width:100%;padding:12px;border:1px solid #344761;border-radius:9px;background:#060d18;color:#fff;font:700 15px monospace;outline:none}
+.dualModalCard button:not(.dualClose){width:100%;margin-top:10px;padding:12px;border:0;border-radius:9px;background:#22d3ee;color:#06111c;font-weight:900;letter-spacing:1px;cursor:pointer}
+.dualModalCard button:disabled{opacity:.55;cursor:wait}
+.dualClose{position:absolute;top:12px;right:14px;background:none;border:0;color:#9fb0c7;font-size:26px;cursor:pointer}
+#dualPairStatus{font:12px/1.5 system-ui;color:#94a3b8;margin-top:12px}
+#dualPairResult{margin-top:18px;padding:16px;border:1px solid #24415a;border-radius:12px;background:#071321;text-align:center}
+#dualPairResult[hidden]{display:none}
+.dualCode{font:900 32px/1.6 ui-monospace,monospace;letter-spacing:8px;color:#e0fbff}
+#dualPairLink{display:block;color:#67e8f9;font-weight:800;margin:4px 0 8px}
+#dualPairResult small{display:block;color:#8195ad;font-size:10px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -1721,7 +1740,27 @@ body.pfd-hidden #compass {
       <a class="tmItem" href="atc.html" target="_blank" rel="noopener" style="text-decoration:none"><span>📡 ATC Controller Page</span><span class="tmTag" style="color:#4ade80">OPEN ↗</span></a>
     </div>
   </div>
+  <button id="dualFlightDeckBtn" class="hudBtn" type="button" title="Connect a second device as a dedicated PFD">✈ Dual Flight Deck</button>
   <button id="radioBtn" class="hudBtn" type="button" aria-expanded="false" aria-controls="radioPanel"><span class="radDot"></span><span>Radio</span></button>
+</div>
+<div id="dualFlightDeckModal" class="dualModal" hidden>
+  <div class="dualModalCard" role="dialog" aria-modal="true" aria-labelledby="dualFlightDeckTitle">
+    <button id="dualFlightDeckClose" class="dualClose" type="button" aria-label="Close">×</button>
+    <div class="dualEyebrow">TWO-DEVICE FLIGHT DECK</div>
+    <h2 id="dualFlightDeckTitle">Bring your PFD to a second screen</h2>
+    <p>Keep this device on the 3D simulator and switch to cockpit camera with <b>C</b>. Open the secure pairing link on your tablet or phone to get a dedicated, live Primary Flight Display.</p>
+    <label for="dualCallsign">Multiplayer callsign</label>
+    <input id="dualCallsign" maxlength="14" autocomplete="off" placeholder="Your exact pilot callsign">
+    <button id="dualCreateBtn" type="button">GENERATE PAIRING CODE</button>
+    <div id="dualPairStatus" role="status">Connect to Global Multiplayer before pairing.</div>
+    <div id="dualPairResult" hidden>
+      <div class="dualCodeLabel">ENTER THIS CODE ON YOUR SECOND DEVICE</div>
+      <div id="dualPairCode" class="dualCode">--------</div>
+      <a id="dualPairLink" href="dual.html" target="_blank" rel="noopener">Open PFD display ↗</a>
+      <button id="dualCopyLink" type="button">COPY PFD LINK</button>
+      <small>Code expires in 2 hours. Keep this simulator running.</small>
+    </div>
+  </div>
 </div>
 <div id="radioPanel" aria-label="Plane-to-plane radio panel">
   <div class="fh"><span>✈️ Air-to-Air & Plane Radio</span><button id="radioCloseBtn" type="button" style="background:none;border:none;color:#94a3b8;font-size:15px;cursor:pointer">✕</button></div>
@@ -2761,6 +2800,7 @@ body.pfd-hidden #compass {
 <script src="loc.js"></script>
 
 <script src="gamepad.js"></script>
+<script src="dual-device.js"></script>
 
 <!-- ── Home screen starfield ────────────────────────────── -->
 <canvas id="homeStars"></canvas>
