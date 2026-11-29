@@ -1,9 +1,11 @@
 const http = require('http');
 const express = require('express');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 
 const app = express();
+app.use(express.json({ limit: '2kb' }));
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const GLOBAL_ROOM = 'GLOBAL';
@@ -57,6 +59,7 @@ app.use(express.static(path.resolve(__dirname), {
 
 // Single authoritative global world server: Map<playerId, PlayerRecord>
 const players = new Map();
+const dualSessions = new Map();
 // Connected ATC center controllers: Map<controllerId, ControllerRecord>
 const atcControllers = new Map();
 let nextSeq = 1;
@@ -160,6 +163,36 @@ function removeController(ctrl) {
     broadcastAtcStatus();
   }
 }
+
+
+// Two-device flight deck pairing. A short-lived code links a PFD page to one live pilot.
+app.post('/api/dual/sessions', (req, res) => {
+  const callsign = cleanCallsign(req.body && req.body.callsign, '');
+  if (!callsign) return res.status(400).json({ error: 'Enter your pilot callsign first.' });
+  const matches = [...players.values()].filter((p) => p.joined && p.callsign === callsign);
+  if (!matches.length) return res.status(409).json({ error: 'That callsign is not connected to multiplayer. Start the flight and connect to Global Multiplayer first.' });
+  if (matches.length > 1) return res.status(409).json({ error: 'More than one pilot is using that callsign. Choose a unique callsign and reconnect.' });
+  const code = crypto.randomBytes(4).toString('hex').toUpperCase();
+  dualSessions.set(code, { playerId: matches[0].id, expiresAt: Date.now() + 2 * 60 * 60 * 1000 });
+  if (dualSessions.size > 500) {
+    for (const [key, session] of dualSessions) if (session.expiresAt <= Date.now()) dualSessions.delete(key);
+    while (dualSessions.size > 500) dualSessions.delete(dualSessions.keys().next().value);
+  }
+  res.status(201).json({ code, expiresInSeconds: 7200, url: '/dual.html?code=' + code });
+});
+
+app.get('/api/dual/sessions/:code/state', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase().replace(/[^A-F0-9]/g, '').slice(0, 8);
+  const session = dualSessions.get(code);
+  if (!session || session.expiresAt <= Date.now()) {
+    dualSessions.delete(code);
+    return res.status(404).json({ error: 'Pairing code expired. Create a new code on the simulator.' });
+  }
+  const player = players.get(session.playerId);
+  if (!player || !player.joined) return res.status(409).json({ error: 'Pilot disconnected. Reconnect the simulator and create a new pairing code.' });
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({ player: serializePlayer(player), serverTime: Date.now() });
+});
 
 app.get('/health', (_req, res) => {
   res.status(200).json({
