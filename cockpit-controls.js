@@ -61,7 +61,7 @@
     '<button class="cdBtn" data-action="flapsDown">FLAPS DOWN<small>DETENT 5</small></button>',
     '<button class="cdBtn" data-action="autopilot">AUTOPILOT<small>TOGGLE · P</small></button>',
     '<button class="cdBtn" data-action="camera">CAMERA<small>CHANGE VIEW · C</small></button>',
-    '<button class="cdBtn" data-action="brakes">WHEEL BRAKES<small>HOLD / RELEASE</small></button>',
+    '<button class="cdBtn" data-action="brakes">WHEEL BRAKES<small>PRESS · SPACE</small></button>',
     '</div></div>',
     '<div id="cdStatus" role="status" aria-live="polite">Switch on both batteries and fuel pumps before requesting engine start.</div>'
   ].join('');
