@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05090f">
+<title>SkyDeck · Primary Flight Display</title>
+<style>
+:root{color-scheme:dark;--cyan:#67e8f9;--green:#8cff75;--amber:#ffcc66;--muted:#8294a8;--line:#263443}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05090f;color:#e8f2fa;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+body{display:flex;flex-direction:column}
+header{height:42px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#0a111b;border-bottom:1px solid #1b2b3a;font-size:10px;letter-spacing:2px;font-weight:900;color:#a9c2d5}
+header strong{color:var(--cyan)}
+#connection{color:var(--amber);letter-spacing:1px}
+main{flex:1;min-height:0;display:grid;place-items:center;padding:clamp(4px,1.4vw,18px)}
+#pfdFrame{width:min(100%,calc((100dvh - 58px)*1.55));height:min(100%,calc((100vw - 12px)/1.55));aspect-ratio:1.55;background:#000;border:clamp(5px,1vw,12px) solid #202b36;border-radius:clamp(12px,2vw,24px);box-shadow:0 0 0 2px #05070a,0 18px 60px #000c,inset 0 0 0 2px #394754;overflow:hidden;position:relative}
+canvas{display:block;width:100%;height:100%}
+#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse,#13243a,#05090f 70%);padding:20px}
+#wait h1{font-size:clamp(20px,4vw,34px);letter-spacing:4px;margin:0 0 10px;color:var(--cyan)}
+#wait p{font-size:13px;color:#a9bacb;max-width:360px;line-height:1.6}
+#pairInput{width:180px;margin:10px auto;padding:12px;background:#08111b;border:1px solid #34516a;border-radius:8px;color:#fff;font:800 20px monospace;letter-spacing:5px;text-align:center;text-transform:uppercase}
+#pairButton{padding:11px 18px;border:0;border-radius:8px;background:#22d3ee;color:#031019;font-weight:900;letter-spacing:1px}
+#err{color:#fca5a5;min-height:18px;font-size:12px}
+footer{height:18px;flex:none;text-align:center;color:#586b7e;font:9px monospace;letter-spacing:1px}
+@media(max-aspect-ratio:1/1){#pfdFrame{width:100%;height:auto;aspect-ratio:1.1}main{padding:4px}}
+</style>
+</head>
+<body>
+<header><span>SKYDECK <strong>737</strong> · PRIMARY FLIGHT DISPLAY</span><span id="connection">WAITING FOR FLIGHT DATA</span></header>
+<main>
+  <section id="pfdFrame" aria-label="Live primary flight display">
+    <canvas id="pfd" width="1200" height="760"></canvas>
+    <div id="wait">
+      <h1>DUAL FLIGHT DECK</h1>
+      <p>Enter the pairing code shown on your simulator to connect this device as the live PFD.</p>
+      <input id="pairInput" maxlength="8" autocomplete="one-time-code" inputmode="text" aria-label="Pairing code">
+      <button id="pairButton" type="button">CONNECT PFD</button>
+      <div id="err"></div>
+    </div>
+  </section>
+</main>
+<footer>SIMULATED FLIGHT INSTRUMENTATION · NOT FOR REAL-WORLD FLIGHT</footer>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id),canvas=$('pfd'),ctx=canvas.getContext('2d');
+let code=new URLSearchParams(location.search).get('code')||'',last=null,lastAt=0,failures=0,connected=false;
+const W=1200,H=760;
+function text(t,x,y,size=22,color='#8cff75',align='center',font='700'){ctx.fillStyle=color;ctx.font=font+' '+size+'px ui-monospace, SFMono-Regular, Menlo, monospace';ctx.textAlign=align;ctx.fillText(String(t),x,y)}
+function line(x1,y1,x2,y2,color='#8cff75',width=2){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+function rect(x,y,w,h,stroke='#526273',fill='#05090f',width=2){ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.strokeRect(x,y,w,h)}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function euler(p){
+ const x=Number(p.qx)||0,y=Number(p.qy)||0,z=Number(p.qz)||0,w=Number(p.qw)||1;
+ const sinr=2*(w*x+y*z),cosr=1-2*(x*x+y*y),roll=Math.atan2(sinr,cosr)*180/Math.PI;
+ const sinp=2*(w*y-z*x),pitch=Math.asin(clamp(sinp,-1,1))*180/Math.PI;
+ return {roll,pitch};
+}
+function draw(p){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
+ const {roll,pitch}=euler(p),spd=Number(p.spd)||0,alt=Number(p.alt)||0,hdg=((Number(p.hdg)||0)%360+360)%360,vs=Number(p.vs)||0;
+ // top flight mode annunciator
+ rect(18,14,1164,62,'#293c4c','#07101a',2);
+ text('A/T',78,55,19,p.throttle>0.05?'#8cff75':'#728496');
+ text('THR REF',220,55,19,'#9bc7e9');
+ text('LNAV',370,55,19,'#71869a');
+ text('VNAV',500,55,19,'#71869a');
+ text(p.flying?'SIM ACTIVE':'ON GROUND',1070,55,17,p.flying?'#8cff75':'#ffcc66');
+ // attitude display
+ const cx=600,cy=365,r=250;
+ ctx.save();ctx.beginPath();ctx.rect(320,115,560,500);ctx.clip();
+ ctx.translate(cx,cy);ctx.rotate(-roll*Math.PI/180);ctx.translate(0,pitch*5.2);
+ ctx.fillStyle='#17618a';ctx.fillRect(-900,-900,1800,900);
+ ctx.fillStyle='#805a3d';ctx.fillRect(-900,0,1800,900);
+ line(-900,0,900,0,'#eaf7ff',4);
+ for(let d=-40;d<=40;d+=5){if(!d)continue;const yy=-d*5.2;const len=d%10===0?112:56;line(-len,yy,len,yy,'#eaf7ff',2);if(d%10===0){text(Math.abs(d),-len-18,yy+7,17,'#fff','right');text(Math.abs(d),len+18,yy+7,17,'#fff','left')}}
+ ctx.restore();
+ // attitude frame and aircraft reference
+ rect(320,115,560,500,'#d6e5ef','rgba(0,0,0,0)',3);
+ line(535,365,665,365,'#ffd84d',5);line(600,340,600,390,'#ffd84d',5);
+ // bank scale
+ for(let a=-60;a<=60;a+=10){const rad=(a-90)*Math.PI/180,x1=cx+Math.cos(rad)*265,y1=cy+Math.sin(rad)*265,x2=cx+Math.cos(rad)*(a%30===0?242:252),y2=cy+Math.sin(rad)*(a%30===0?242:252);line(x1,y1,x2,y2,'#e9f3fa',a%30===0?4:2)}
+ // speed tape
+ rect(26,128,230,460,'#405160','#05090f',3);text('IAS',141,105,20,'#8eb5ce');text('KT',235,105,15,'#8eb5ce','right');
+ for(let n=-4;n<=4;n++){const y=358-n*48;line(185,y,240,y,'#b7c5d1',2);text(Math.max(0,Math.round(spd/10)*10+n*10),174,y+7,18,'#dce9f3','right')}
+ rect(74,329,182,60,'#8cff75','#07140c',3);text(Math.round(spd),162,370,35,'#8cff75');
+ // altitude tape
+ rect(944,128,230,460,'#405160','#05090f',3);text('ALT',1059,105,20,'#8eb5ce');text('FT',1148,105,15,'#8eb5ce','right');
+ for(let n=-4;n<=4;n++){const y=358-n*48;line(948,y,1004,y,'#b7c5d1',2);text(Math.round(alt/100)*100+n*100,1015,y+7,18,'#dce9f3','left')}
+ rect(944,329,182,60,'#8cff75','#07140c',3);text(Math.round(alt).toLocaleString(),1035,370,32,'#8cff75');
+ // VSI
+ rect(1100,170,76,380,'#405160','#05090f',2);text('V/S',1138,150,16,'#8eb5ce');
+ line(1138,200,1138,530,'#8294a8',2);const vy=clamp(365-vs/100*14,210,520);line(1125,vy,1154,vy,'#8cff75',5);text((vs>0?'+':'')+Math.round(vs),1138,572,17,'#8cff75');
+ // heading scale
+ rect(290,642,620,92,'#344858','#07101a',2);text('HDG',325,672,16,'#91a8ba','left');
+ for(let d=-60;d<=60;d+=5){const x=600+d*4.7;const deg=(Math.round(hdg/5)*5+d+360)%360;line(x,680,x,d%10===0?703:694,'#dce9f3',2);if(d%10===0)text(String(deg).padStart(3,'0'),x,724,16,'#dce9f3')}
+ rect(552,650,96,76,'#ffd84d','rgba(0,0,0,0)',2);text(String(Math.round(hdg)).padStart(3,'0')+'°',600,706,22,'#ffd84d');
+ // lower data strip
+ text('BARO  STD',40,674,17,'#9bb0c1','left');text('QNH  1013',40,706,17,'#9bb0c1','left');
+ text('FLAPS '+Math.round(Number(p.flaps)||0),1160,674,17,'#9bb0c1','right');text(Number(p.gearPos)>0.5?'GEAR DOWN':'GEAR UP',1160,706,17,Number(p.gearPos)>0.5?'#8cff75':'#9bb0c1','right');
+}
+async function poll(){
+ if(!code)return;
+ try{
+  const r=await fetch('/api/dual/sessions/'+encodeURIComponent(code)+'/state',{cache:'no-store'});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Connection lost');
+  last=d.player;lastAt=Date.now();failures=0;connected=true;$('wait').hidden=true;
+  $('connection').textContent='● LIVE · '+last.callsign;$('connection').style.color='#8cff75';
+ }catch(e){
+  failures++;if(failures>3){$('connection').textContent='RECONNECTING';$('connection').style.color='#ffcc66';$('wait').hidden=false;$('err').textContent=e.message}
+ }
+ if(last)draw(last);
+}
+$('pairButton').addEventListener('click',()=>{code=$('pairInput').value.trim().toUpperCase();if(!/^[A-F0-9]{8}$/.test(code)){$('err').textContent='Enter the 8-character pairing code.';return}history.replaceState(null,'','?code='+code);$('err').textContent='Connecting…';poll()});
+if(code){$('pairInput').value=code;$('wait').hidden=true;poll()}
+setInterval(poll,250);
+})();
+</script>
+</body>
+</html>
