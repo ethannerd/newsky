@@ -55,7 +55,7 @@ const $=function(id){return document.getElementById(id);};
 const canvas=$('pfd'),ctx=canvas.getContext('2d');
 let code=new URLSearchParams(location.search).get('code')||'';
 let lastPlayer=null,lastReceived=0,failures=0,requestActive=false,retryTimer=0;
-const LAND={w:1200,h:760},PORT={w:760,h:900};
+const LAND={w:1200,h:760},PORT={w:760,h:810};
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function val(v,f){const n=Number(v);return Number.isFinite(n)?n:f;}
 function text(t,x,y,size,color,align,font){ctx.fillStyle=color||'#dce9f3';ctx.font=(font||'700')+' '+size+'px ui-monospace,SFMono-Regular,Menlo,monospace';ctx.textAlign=align||'center';ctx.textBaseline='alphabetic';ctx.fillText(String(t),x,y);}
@@ -172,12 +172,12 @@ function drawLandscape(p,stale){
  altitudeTape(937,132,240,420,alt);
  // vertical speed at far right/bottom
  vsi(1090,580,85,112,vs);
- headingTape(600,628,700,hdg);
- // bottom systems strip
- statusTile(26,610,210,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
- statusTile(252,610,180,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
- statusTile(448,610,190,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
- statusTile(654,610,180,'VERT SPEED',(vs>0?'+':'')+Math.round(vs)+' FPM','#9bff89');
+ headingTape(600,600,700,hdg);
+ // configuration strip sits below the heading tape
+ statusTile(26,682,210,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
+ statusTile(252,682,180,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
+ statusTile(448,682,190,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
+ statusTile(654,682,180,'V/S',(vs>0?'+':'')+Math.round(vs)+' FPM','#9bff89');
  text(p.crashed?'SIM CRASH STATE':'SIMULATED FLIGHT DATA',600,746,10,p.crashed?'#ff8e8e':'#506679');
  if(p.crashed){roundBox(430,278,340,70,8,'#ff7070','#380d12');text('CRASHED',600,324,27,'#ffb0b0');}
 }
@@ -192,20 +192,17 @@ function drawPortrait(p,stale){
  statusTile(12,72,235,'IAS',Math.round(speed)+' KTS','#9bff89');
  statusTile(263,72,234,'ALT',Math.round(alt).toLocaleString()+' FT','#9bff89');
  statusTile(513,72,235,'HDG',String(Math.round(hdg)).padStart(3,'0')+'°','#ffd277');
- roundBox(38,142,684,430,10,'#657b8d','#02070b');
- drawHorizon(380,357,650,390,a.roll,a.pitch);
- text('ROLL '+Math.round(a.roll)+'°   PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',380,162,12,'#dbe9f2');
- // compact tapes beside attitude
- speedTape(12,600,230,205,speed);
- altitudeTape(518,600,230,205,alt);
- vsi(286,600,188,205,vs);
- headingTape(380,823,700,hdg);
- // aircraft configuration
- statusTile(18,850,170,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
- statusTile(198,850,170,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
- statusTile(378,850,170,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
- statusTile(558,850,184,'V/S',(vs>0?'+':'')+Math.round(vs),'#9bff89');
- if(p.crashed){roundBox(224,318,312,66,8,'#ff7070','#380d12');text('CRASHED',380,361,25,'#ffb0b0');}
+ statusTile(12,130,235,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
+ statusTile(263,130,234,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
+ statusTile(513,130,235,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
+ roundBox(38,190,684,370,10,'#657b8d','#02070b');
+ drawHorizon(380,375,650,330,a.roll,a.pitch);
+ text('ROLL '+Math.round(a.roll)+'°   PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',380,211,12,'#dbe9f2');
+ speedTape(12,580,230,130,speed);
+ altitudeTape(518,580,230,130,alt);
+ vsi(285,580,190,130,vs);
+ headingTape(380,736,700,hdg);
+ if(p.crashed){roundBox(224,330,312,66,8,'#ff7070','#380d12');text('CRASHED',380,373,25,'#ffb0b0');}
 }
 function draw(p){
  const portrait=window.innerHeight>window.innerWidth;
