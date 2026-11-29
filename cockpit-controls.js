@@ -102,9 +102,16 @@
     document.dispatchEvent(up);
   }
 
+  function pulseKey(key, code, duration) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: key, code: code, bubbles: true, cancelable: true }));
+    window.setTimeout(function () {
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: key, code: code, bubbles: true, cancelable: true }));
+    }, duration);
+  }
+
   // Keep the simulator's documented I-key start sequence behind the panel interlocks.
   document.addEventListener('keydown', function (event) {
-    if (String(event.key).toLowerCase() !== 'i') return;
+    if (String(event.key).toLowerCase() !== 'i' || !document.body.classList.contains('cockpit')) return;
     if (!ready()) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -146,9 +153,12 @@
         throttleDown: ['Control', 'ControlLeft', 'Throttle decrease requested.'],
         brakes: [' ', 'Space', 'Wheel brake command sent.']
       };
-      const keyData = map[action.getAttribute('data-action')];
+      const actionName = action.getAttribute('data-action');
+      const keyData = map[actionName];
       if (keyData) {
-        sendKey(keyData[0], keyData[1]);
+        if (actionName === 'throttleUp' || actionName === 'throttleDown') pulseKey(keyData[0], keyData[1], 180);
+        else if (actionName === 'brakes') pulseKey(keyData[0], keyData[1], 320);
+        else sendKey(keyData[0], keyData[1]);
         say(keyData[2], 'good');
       }
       return;
