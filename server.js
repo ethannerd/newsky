@@ -111,6 +111,22 @@ function serializeController(c) {
   };
 }
 
+function allowSocketMessage(socketRec, bucket, capacity, refillPerSecond) {
+  const now = Date.now();
+  let state = socketRec.rateLimits.get(bucket);
+  if (!state) {
+    state = { tokens: capacity, updatedAt: now };
+    socketRec.rateLimits.set(bucket, state);
+  } else {
+    const elapsed = Math.max(0, now - state.updatedAt) / 1000;
+    state.tokens = Math.min(capacity, state.tokens + elapsed * refillPerSecond);
+    state.updatedAt = now;
+  }
+  if (state.tokens < 1) return false;
+  state.tokens -= 1;
+  return true;
+}
+
 function sendJson(ws, msg) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     try { ws.send(msg); } catch (_) {}
@@ -426,7 +442,7 @@ wss.on('connection', (ws) => {
     freq: '121.500',
     updatedAt: Date.now()
   };
-  const socketRec = { player, ctrl };
+  const socketRec = { player, ctrl, rateLimits: new Map() };
 
   ws.on('pong', () => {
     player.isAlive = true;
@@ -456,6 +472,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'atc:tx') {
+      if (!allowSocketMessage(socketRec, 'atc:tx', 4, 1)) return;
       if (!ctrl.isATC) joinAtcController(socketRec, data);
       const centerId = cleanCenterId(data.centerId || ctrl.centerId);
       const centerMeta = ATC_CENTERS.find((c) => c.id === centerId);
@@ -488,6 +505,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'atc:audio') {
+      if (!allowSocketMessage(socketRec, 'atc:audio', 3, 0.5)) return;
       if (!ctrl.isATC) joinAtcController(socketRec, data);
       const audioB64 = typeof data.audioB64 === 'string' ? data.audioB64.trim() : '';
       if (!audioB64 || audioB64.length > 980000 || !/^[A-Za-z0-9+/=]+$/.test(audioB64)) return;
@@ -547,6 +565,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'state') {
+      if (!allowSocketMessage(socketRec, 'state', 40, 30)) return;
       const wasCrashed = player.crashed;
       applyTelemetry(player, data);
       player.updatedAt = Date.now();
@@ -562,6 +581,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'chat') {
+      if (!allowSocketMessage(socketRec, 'chat', 3, 0.5)) return;
       const text = String(data.text || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 140);
       if (!text) return;
       broadcastGlobal({
@@ -576,6 +596,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'radio:tx') {
+      if (!allowSocketMessage(socketRec, 'radio:tx', 4, 1)) return;
       const text = String(data.text || '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 160);
       if (!text) return;
       broadcastGlobal({
@@ -592,6 +613,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'radio:audio') {
+      if (!allowSocketMessage(socketRec, 'radio:audio', 3, 0.5)) return;
       const b64 = String(data.audioB64 || '');
       if (!b64 || b64.length > 980000) return;
       broadcastGlobal({
@@ -611,6 +633,7 @@ wss.on('connection', (ws) => {
     }
 
     if (data.type === 'fp_share' && Array.isArray(data.wps)) {
+      if (!allowSocketMessage(socketRec, 'fp_share', 2, 0.1)) return;
       const wps = data.wps.slice(0, 24).map((w) => ({
         name: String(w.name || 'WPT').slice(0, 14),
         lat: Number(w.lat),
