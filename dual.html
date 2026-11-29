@@ -6,115 +6,253 @@
 <meta name="theme-color" content="#05090f">
 <title>SkyDeck · Primary Flight Display</title>
 <style>
-:root{color-scheme:dark;--cyan:#67e8f9;--green:#8cff75;--amber:#ffcc66;--muted:#8294a8;--line:#263443}
+:root{color-scheme:dark;--bg:#05090f;--panel:#09131e;--edge:#33495b;--cyan:#7bdcf2;--green:#9bff89;--amber:#ffd277;--white:#eef7ff;--muted:#8ea2b4}
 *{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05090f;color:#e8f2fa;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
-body{display:flex;flex-direction:column}
-header{height:42px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#0a111b;border-bottom:1px solid #1b2b3a;font-size:10px;letter-spacing:2px;font-weight:900;color:#a9c2d5}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 10%,#112236,#05090f 68%);color:var(--white);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{height:42px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px;background:#09121d;border-bottom:1px solid #26394a;font-size:10px;letter-spacing:1.5px;font-weight:900;color:#9fb7c9}
 header strong{color:var(--cyan)}
-#connection{color:var(--amber);letter-spacing:1px}
-main{flex:1;min-height:0;display:grid;place-items:center;padding:clamp(4px,1.4vw,18px)}
-#pfdFrame{width:min(100%,calc((100dvh - 58px)*1.55));height:min(100%,calc((100vw - 12px)/1.55));aspect-ratio:1.55;background:#000;border:clamp(5px,1vw,12px) solid #202b36;border-radius:clamp(12px,2vw,24px);box-shadow:0 0 0 2px #05070a,0 18px 60px #000c,inset 0 0 0 2px #394754;overflow:hidden;position:relative}
-canvas{display:block;width:100%;height:100%}
-#wait{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse,#13243a,#05090f 70%);padding:20px}
-#wait h1{font-size:clamp(20px,4vw,34px);letter-spacing:4px;margin:0 0 10px;color:var(--cyan)}
-#wait p{font-size:13px;color:#a9bacb;max-width:360px;line-height:1.6}
-#pairInput{width:min(100%,300px);margin:10px auto;padding:12px;background:#08111b;border:1px solid #34516a;border-radius:8px;color:#fff;font:800 20px monospace;letter-spacing:5px;text-align:center;text-transform:uppercase}
-#pairButton{padding:11px 18px;border:0;border-radius:8px;background:#22d3ee;color:#031019;font-weight:900;letter-spacing:1px}
-#err{color:#fca5a5;min-height:18px;font-size:12px}
-footer{height:18px;flex:none;text-align:center;color:#586b7e;font:9px monospace;letter-spacing:1px}
-@media(max-aspect-ratio:1/1){#pfdFrame{width:100%;height:auto;aspect-ratio:1.1}main{padding:4px}}
+#connection{color:var(--amber);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;min-height:0;display:grid;place-items:center;padding:clamp(4px,1.2vw,16px)}
+#frame{width:min(100%,calc((100dvh - 58px)*1.58));height:min(100%,calc((100vw - 12px)/1.58));aspect-ratio:1.58;position:relative;overflow:hidden;border:clamp(5px,1vw,11px) solid #202d39;border-radius:clamp(10px,1.8vw,22px);background:#020609;box-shadow:0 0 0 2px #03070a,0 18px 60px #000d,inset 0 0 0 2px #41515d}
+canvas{width:100%;height:100%;display:block}
+#connectOverlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse,#152c43,#05090f 72%);padding:20px;z-index:3}
+#connectOverlay[hidden]{display:none}
+#connectOverlay h1{font-size:clamp(20px,4vw,34px);letter-spacing:3px;margin:0 0 8px;color:var(--cyan)}
+#connectOverlay p{font-size:12px;line-height:1.6;color:#a9bacb;max-width:390px;margin:0 auto 10px}
+#pairInput{width:min(100%,300px);margin:7px auto 9px;padding:12px;background:#07121e;border:1px solid #45657e;border-radius:8px;color:#fff;font:900 19px monospace;letter-spacing:5px;text-align:center;text-transform:uppercase}
+#pairButton{padding:11px 18px;border:1px solid #56b8cc;border-radius:8px;background:linear-gradient(180deg,#7be4f5,#24a7c0);color:#031019;font-weight:900;letter-spacing:1px;cursor:pointer}
+#pairButton:active{transform:translateY(1px)}
+#err{color:#ffb4b4;min-height:18px;font-size:11px;margin-top:7px}
+footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;letter-spacing:1px}
+@media(max-aspect-ratio:1/1){
+ main{padding:3px}
+ #frame{width:min(100%,calc((100dvh - 54px)*.94));height:min(100%,calc((100vw - 8px)/.94));aspect-ratio:.94;border-radius:12px}
+ header{height:36px;padding:0 8px;font-size:9px;letter-spacing:1px}
+ footer{height:15px;font-size:7px}
+}
 </style>
 </head>
 <body>
 <header><span>SKYDECK <strong>737</strong> · PRIMARY FLIGHT DISPLAY</span><span id="connection">WAITING FOR FLIGHT DATA</span></header>
 <main>
-  <section id="pfdFrame" aria-label="Live primary flight display">
-    <canvas id="pfd" width="1200" height="760"></canvas>
-    <div id="wait">
-      <h1>DUAL FLIGHT DECK</h1>
-      <p>Enter the pairing code shown on your simulator to connect this device as the live PFD.</p>
-      <input id="pairInput" maxlength="12" autocomplete="one-time-code" inputmode="text" aria-label="Pairing code">
-      <button id="pairButton" type="button">CONNECT PFD</button>
-      <div id="err"></div>
-    </div>
-  </section>
+<section id="frame" aria-label="Live primary flight display">
+<canvas id="pfd" width="1200" height="760"></canvas>
+<div id="connectOverlay">
+<h1>DUAL FLIGHT DECK</h1>
+<p>Enter the 12-character pairing code shown on the simulator to connect this device as its live primary flight display.</p>
+<input id="pairInput" maxlength="12" autocomplete="one-time-code" inputmode="text" aria-label="12-character pairing code">
+<button id="pairButton" type="button">CONNECT PFD</button>
+<div id="err" role="status"></div>
+</div>
+</section>
 </main>
-<footer>SIMULATED FLIGHT INSTRUMENTATION · NOT FOR REAL-WORLD FLIGHT</footer>
+<footer>SIMULATED INSTRUMENTATION · FOR SIMULATOR USE ONLY · NOT FOR REAL-WORLD FLIGHT</footer>
 <script>
 (function(){
 'use strict';
-const $=id=>document.getElementById(id),canvas=$('pfd'),ctx=canvas.getContext('2d');
-let code=new URLSearchParams(location.search).get('code')||'',last=null,lastAt=0,failures=0,connected=false;
-const W=1200,H=760;
-function text(t,x,y,size=22,color='#8cff75',align='center',font='700'){ctx.fillStyle=color;ctx.font=font+' '+size+'px ui-monospace, SFMono-Regular, Menlo, monospace';ctx.textAlign=align;ctx.fillText(String(t),x,y)}
-function line(x1,y1,x2,y2,color='#8cff75',width=2){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
-function rect(x,y,w,h,stroke='#526273',fill='#05090f',width=2){ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.strokeRect(x,y,w,h)}
-function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
-function euler(p){
- const x=Number(p.qx)||0,y=Number(p.qy)||0,z=Number(p.qz)||0,w=Number(p.qw)||1;
- const sinr=2*(w*x+y*z),cosr=1-2*(x*x+y*y),roll=Math.atan2(sinr,cosr)*180/Math.PI;
- const sinp=2*(w*y-z*x),pitch=Math.asin(clamp(sinp,-1,1))*180/Math.PI;
- return {roll,pitch};
+const $=function(id){return document.getElementById(id);};
+const canvas=$('pfd'),ctx=canvas.getContext('2d');
+let code=new URLSearchParams(location.search).get('code')||'';
+let lastPlayer=null,lastReceived=0,failures=0,requestActive=false,retryTimer=0;
+const LAND={w:1200,h:760},PORT={w:760,h:810};
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function val(v,f){const n=Number(v);return Number.isFinite(n)?n:f;}
+function text(t,x,y,size,color,align,font){ctx.fillStyle=color||'#dce9f3';ctx.font=(font||'700')+' '+size+'px ui-monospace,SFMono-Regular,Menlo,monospace';ctx.textAlign=align||'center';ctx.textBaseline='alphabetic';ctx.fillText(String(t),x,y);}
+function line(x1,y1,x2,y2,color,width){ctx.strokeStyle=color||'#dce9f3';ctx.lineWidth=width||2;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();}
+function box(x,y,w,h,stroke,fill,width){ctx.fillStyle=fill||'#07101a';ctx.fillRect(x,y,w,h);ctx.strokeStyle=stroke||'#33495b';ctx.lineWidth=width||2;ctx.strokeRect(x,y,w,h);}
+function roundBox(x,y,w,h,r,stroke,fill){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill||'#07101a';ctx.fill();ctx.strokeStyle=stroke||'#33495b';ctx.lineWidth=2;ctx.stroke();}
+function attitude(p){
+ const x=val(p.qx,0),y=val(p.qy,0),z=val(p.qz,0),w=val(p.qw,1);
+ const roll=Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y))*180/Math.PI;
+ const pitch=Math.asin(clamp(2*(w*y-z*x),-1,1))*180/Math.PI;
+ return {roll:roll,pitch:pitch};
+}
+function drawHorizon(cx,cy,rw,rh,roll,pitch){
+ ctx.save();ctx.beginPath();ctx.rect(cx-rw/2,cy-rh/2,rw,rh);ctx.clip();
+ ctx.translate(cx,cy);ctx.rotate(-roll*Math.PI/180);ctx.translate(0,pitch*5.5);
+ ctx.fillStyle='#176187';ctx.fillRect(-900,-1000,1800,1000);
+ ctx.fillStyle='#815b3d';ctx.fillRect(-900,0,1800,1000);
+ line(-1000,0,1000,0,'#f5fbff',4);
+ for(let d=-40;d<=40;d+=5){
+  if(!d)continue;
+  const yy=-d*5.5,len=d%10===0?100:52;
+  line(-len,yy,len,yy,'#eff7fc',d%10===0?2.5:1.4);
+  if(d%10===0){text(Math.abs(d),-len-15,yy+6,15,'#fff','right');text(Math.abs(d),len+15,yy+6,15,'#fff','left');}
+ }
+ ctx.restore();
+ // bank scale and fixed aircraft symbol
+ ctx.beginPath();ctx.arc(cx,cy,Math.min(rw,rh)*.49,Math.PI*1.16,Math.PI*1.84);ctx.strokeStyle='#eaf5fc';ctx.lineWidth=3;ctx.stroke();
+ for(let a=-60;a<=60;a+=10){
+  const rad=(a-90)*Math.PI/180,outer=Math.min(rw,rh)*.49,inner=outer-(a%30===0?17:9);
+  line(cx+Math.cos(rad)*inner,cy+Math.sin(rad)*inner,cx+Math.cos(rad)*outer,cy+Math.sin(rad)*outer,'#eaf5fc',a%30===0?3:1.5);
+ }
+ line(cx-73,cy,cx-22,cy,'#ffd64d',5);line(cx+22,cy,cx+73,cy,'#ffd64d',5);
+ line(cx,cy-12,cx,cy+18,'#ffd64d',5);
+ ctx.beginPath();ctx.moveTo(cx-12,cy-4);ctx.lineTo(cx,cy+7);ctx.lineTo(cx+12,cy-4);ctx.strokeStyle='#ffd64d';ctx.lineWidth=3;ctx.stroke();
+}
+function speedTape(x,y,w,h,speed){
+ box(x,y,w,h,'#405363','#050b12',2);
+ text('IAS',x+w/2,y-12,17,'#8fc8df');
+ const centre=y+h/2,base=Math.floor(speed/10)*10;
+ for(let n=-4;n<=4;n++){
+  const yy=centre-n*43;
+  line(x+w-32,yy,x+w-8,yy,'#b7c7d4',2);
+  text(Math.max(0,base+n*10),x+w-40,yy+6,16,'#e2edf6','right');
+ }
+ roundBox(x+5,centre-27,w-10,54,7,'#9bff89','#06150e');
+ text(Math.round(speed),x+w/2,centre+10,28,'#9bff89');
+ text('KTS',x+w/2,y+h+22,12,'#89a1b5');
+}
+function altitudeTape(x,y,w,h,alt){
+ box(x,y,w,h,'#405363','#050b12',2);
+ text('ALT',x+w/2,y-12,17,'#8fc8df');
+ const centre=y+h/2,base=Math.floor(alt/100)*100;
+ for(let n=-4;n<=4;n++){
+  const yy=centre+n*43;
+  line(x+8,yy,x+32,yy,'#b7c7d4',2);
+  text(Math.max(0,base+n*100),x+40,yy+6,16,'#e2edf6','left');
+ }
+ roundBox(x+5,centre-27,w-10,54,7,'#9bff89','#06150e');
+ text(Math.round(alt).toLocaleString(),x+w/2,centre+10,25,'#9bff89');
+ text('FEET',x+w/2,y+h+22,12,'#89a1b5');
+}
+function vsi(x,y,w,h,vs){
+ box(x,y,w,h,'#405363','#050b12',2);
+ text('V/S',x+w/2,y-10,15,'#8fc8df');
+ const cx=x+w/2,top=y+16,bottom=y+h-16,mid=(top+bottom)/2;
+ line(cx,top,cx,bottom,'#8ea2b4',2);
+ [500,1000,1500,2000].forEach(function(n){
+  const off=n/2000*(h/2-16);
+  line(cx-8,mid-off,cx+8,mid-off,'#8ea2b4',1.5);
+  line(cx-8,mid+off,cx+8,mid+off,'#8ea2b4',1.5);
+ });
+ const marker=mid-clamp(vs/2000,-1,1)*(h/2-18);
+ line(cx-17,marker,cx+17,marker,'#9bff89',5);
+ text((vs>0?'+':'')+Math.round(vs),cx,y+h+20,13,'#9bff89');
+}
+function headingTape(cx,y,w,hdg){
+ const left=cx-w/2,right=cx+w/2;
+ roundBox(left,y,w,75,8,'#344b5e','#07111c');
+ text('MAGNETIC HEADING',left+12,y+18,10,'#89a1b5','left');
+ const base=Math.round(hdg/10)*10;
+ for(let d=-60;d<=60;d+=5){
+  const x=cx+d*(w/130),deg=(base+d+360)%360;
+  const major=d%10===0;
+  line(x,y+31,x,y+(major?48:40),'#d9e7f0',major?2:1);
+  if(major){
+   const label=deg===0?'N':deg===90?'E':deg===180?'S':deg===270?'W':String(deg).padStart(3,'0');
+   text(label,x,y+64,major?13:11,'#dce9f3');
+  }
+ }
+ roundBox(cx-45,y-3,90,34,6,'#ffd64d','#0b1722');
+ text(String(Math.round(hdg)).padStart(3,'0')+'°',cx,y+20,18,'#ffd64d');
+}
+function statusTile(x,y,w,label,value,color){
+ roundBox(x,y,w,48,7,'#2b4052','#07111b');
+ text(label,x+9,y+16,9,'#8299ab','left');
+ text(value,x+9,y+37,16,color||'#e6f2fa','left');
+}
+function drawLandscape(p,stale){
+ const W=LAND.w,H=LAND.h;canvas.width=W;canvas.height=H;
+ ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
+ const a=attitude(p),speed=Math.max(0,val(p.spd,0)),alt=Math.max(0,val(p.alt,0));
+ const hdg=(val(p.hdg,0)%360+360)%360,vs=val(p.vs,0),throttle=clamp(val(p.throttle,0),0,1);
+ roundBox(16,12,1168,52,8,'#2b4154','#08121c');
+ text('PFD',32,45,15,'#7bdcf2','left');text(String(p.callsign||'PILOT'),90,45,15,'#eaf5fc','left');
+ text(String(p.modelId||'AIRCRAFT').toUpperCase(),600,44,13,'#8fa7ba');
+ text(stale?'DATA STALE':'LIVE DATA',1160,45,12,stale?'#ffd277':'#9bff89','right');
+ // attitude frame
+ roundBox(312,104,576,488,10,'#657b8d','#02070b');
+ drawHorizon(600,348,550,450,a.roll,a.pitch);
+ text('ROLL '+Math.round(a.roll)+'°',600,126,12,'#dbe9f2');
+ text('PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',600,574,12,'#dbe9f2');
+ // tapes
+ speedTape(23,132,240,420,speed);
+ altitudeTape(937,132,240,420,alt);
+ // vertical speed at far right/bottom
+ vsi(1090,580,85,112,vs);
+ headingTape(600,600,700,hdg);
+ // configuration strip sits below the heading tape
+ statusTile(26,682,210,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
+ statusTile(252,682,180,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
+ statusTile(448,682,190,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
+ statusTile(654,682,180,'V/S',(vs>0?'+':'')+Math.round(vs)+' FPM','#9bff89');
+ text(p.crashed?'SIM CRASH STATE':'SIMULATED FLIGHT DATA',600,746,10,p.crashed?'#ff8e8e':'#506679');
+ if(p.crashed){roundBox(430,278,340,70,8,'#ff7070','#380d12');text('CRASHED',600,324,27,'#ffb0b0');}
+}
+function drawPortrait(p,stale){
+ const W=PORT.w,H=PORT.h;canvas.width=W;canvas.height=H;
+ ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
+ const a=attitude(p),speed=Math.max(0,val(p.spd,0)),alt=Math.max(0,val(p.alt,0));
+ const hdg=(val(p.hdg,0)%360+360)%360,vs=val(p.vs,0),throttle=clamp(val(p.throttle,0),0,1);
+ roundBox(8,8,744,50,8,'#2b4154','#08121c');
+ text('SKYDECK · '+String(p.callsign||'PILOT'),22,41,13,'#7bdcf2','left');
+ text(stale?'STALE':'LIVE',735,41,11,stale?'#ffd277':'#9bff89','right');
+ statusTile(12,72,235,'IAS',Math.round(speed)+' KTS','#9bff89');
+ statusTile(263,72,234,'ALT',Math.round(alt).toLocaleString()+' FT','#9bff89');
+ statusTile(513,72,235,'HDG',String(Math.round(hdg)).padStart(3,'0')+'°','#ffd277');
+ statusTile(12,130,235,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
+ statusTile(263,130,234,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
+ statusTile(513,130,235,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
+ roundBox(38,190,684,370,10,'#657b8d','#02070b');
+ drawHorizon(380,375,650,330,a.roll,a.pitch);
+ text('ROLL '+Math.round(a.roll)+'°   PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',380,211,12,'#dbe9f2');
+ speedTape(12,580,230,130,speed);
+ altitudeTape(518,580,230,130,alt);
+ vsi(285,580,190,130,vs);
+ headingTape(380,736,700,hdg);
+ if(p.crashed){roundBox(224,330,312,66,8,'#ff7070','#380d12');text('CRASHED',380,373,25,'#ffb0b0');}
 }
 function draw(p){
- ctx.clearRect(0,0,W,H);ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
- const {roll,pitch}=euler(p),spd=Number(p.spd)||0,alt=Number(p.alt)||0,hdg=((Number(p.hdg)||0)%360+360)%360,vs=Number(p.vs)||0;
- // top flight mode annunciator
- rect(18,14,1164,62,'#293c4c','#07101a',2);
- text('A/T',78,55,19,p.throttle>0.05?'#8cff75':'#728496');
- text('THR REF',220,55,19,'#9bc7e9');
- text('LNAV',370,55,19,'#71869a');
- text('VNAV',500,55,19,'#71869a');
- text(p.flying?'SIM ACTIVE':'ON GROUND',1070,55,17,p.flying?'#8cff75':'#ffcc66');
- // attitude display
- const cx=600,cy=365,r=250;
- ctx.save();ctx.beginPath();ctx.rect(320,115,560,500);ctx.clip();
- ctx.translate(cx,cy);ctx.rotate(-roll*Math.PI/180);ctx.translate(0,pitch*5.2);
- ctx.fillStyle='#17618a';ctx.fillRect(-900,-900,1800,900);
- ctx.fillStyle='#805a3d';ctx.fillRect(-900,0,1800,900);
- line(-900,0,900,0,'#eaf7ff',4);
- for(let d=-40;d<=40;d+=5){if(!d)continue;const yy=-d*5.2;const len=d%10===0?112:56;line(-len,yy,len,yy,'#eaf7ff',2);if(d%10===0){text(Math.abs(d),-len-18,yy+7,17,'#fff','right');text(Math.abs(d),len+18,yy+7,17,'#fff','left')}}
- ctx.restore();
- // attitude frame and aircraft reference
- rect(320,115,560,500,'#d6e5ef','rgba(0,0,0,0)',3);
- line(535,365,665,365,'#ffd84d',5);line(600,340,600,390,'#ffd84d',5);
- // bank scale
- for(let a=-60;a<=60;a+=10){const rad=(a-90)*Math.PI/180,x1=cx+Math.cos(rad)*265,y1=cy+Math.sin(rad)*265,x2=cx+Math.cos(rad)*(a%30===0?242:252),y2=cy+Math.sin(rad)*(a%30===0?242:252);line(x1,y1,x2,y2,'#e9f3fa',a%30===0?4:2)}
- // speed tape
- rect(26,128,230,460,'#405160','#05090f',3);text('IAS',141,105,20,'#8eb5ce');text('KT',235,105,15,'#8eb5ce','right');
- for(let n=-4;n<=4;n++){const y=358-n*48;line(185,y,240,y,'#b7c5d1',2);text(Math.max(0,Math.round(spd/10)*10+n*10),174,y+7,18,'#dce9f3','right')}
- rect(74,329,182,60,'#8cff75','#07140c',3);text(Math.round(spd),162,370,35,'#8cff75');
- // altitude tape
- rect(944,128,230,460,'#405160','#05090f',3);text('ALT',1059,105,20,'#8eb5ce');text('FT',1148,105,15,'#8eb5ce','right');
- for(let n=-4;n<=4;n++){const y=358-n*48;line(948,y,1004,y,'#b7c5d1',2);text(Math.round(alt/100)*100+n*100,1015,y+7,18,'#dce9f3','left')}
- rect(944,329,182,60,'#8cff75','#07140c',3);text(Math.round(alt).toLocaleString(),1035,370,32,'#8cff75');
- // VSI
- rect(1100,170,76,380,'#405160','#05090f',2);text('V/S',1138,150,16,'#8eb5ce');
- line(1138,200,1138,530,'#8294a8',2);const vy=clamp(365-vs/100*14,210,520);line(1125,vy,1154,vy,'#8cff75',5);text((vs>0?'+':'')+Math.round(vs),1138,572,17,'#8cff75');
- // heading scale
- rect(290,642,620,92,'#344858','#07101a',2);text('HDG',325,672,16,'#91a8ba','left');
- for(let d=-60;d<=60;d+=5){const x=600+d*4.7;const deg=(Math.round(hdg/5)*5+d+360)%360;line(x,680,x,d%10===0?703:694,'#dce9f3',2);if(d%10===0)text(String(deg).padStart(3,'0'),x,724,16,'#dce9f3')}
- rect(552,650,96,76,'#ffd84d','rgba(0,0,0,0)',2);text(String(Math.round(hdg)).padStart(3,'0')+'°',600,706,22,'#ffd84d');
- // lower data strip
- text('BARO  STD',40,674,17,'#9bb0c1','left');text('QNH  1013',40,706,17,'#9bb0c1','left');
- text('FLAPS '+Math.round(Number(p.flaps)||0),1160,674,17,'#9bb0c1','right');text(Number(p.gearPos)>0.5?'GEAR DOWN':'GEAR UP',1160,706,17,Number(p.gearPos)>0.5?'#8cff75':'#9bb0c1','right');
+ const portrait=window.innerHeight>window.innerWidth;
+ const telemetryAt=val(p.updatedAt,lastReceived);
+ const stale=Date.now()-telemetryAt>5000;
+ if(portrait)drawPortrait(p,stale);else drawLandscape(p,stale);
+}
+function showConnect(message){
+ $('connectOverlay').hidden=false;
+ $('err').textContent=message||'';
 }
 async function poll(){
- if(!code)return;
+ if(!code||requestActive)return;
+ requestActive=true;
  try{
-  const r=await fetch('/api/dual/sessions/'+encodeURIComponent(code)+'/state',{cache:'no-store'});
-  const d=await r.json();if(!r.ok)throw new Error(d.error||'Connection lost');
-  last=d.player;lastAt=Date.now();failures=0;connected=true;$('wait').hidden=true;
-  $('connection').textContent='● LIVE · '+last.callsign;$('connection').style.color='#8cff75';
- }catch(e){
-  failures++;if(failures>3){$('connection').textContent='RECONNECTING';$('connection').style.color='#ffcc66';$('wait').hidden=false;$('err').textContent=e.message}
+  const response=await fetch('/api/dual/sessions/'+encodeURIComponent(code)+'/state',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Connection unavailable.');
+  lastPlayer=data.player;lastReceived=Date.now();failures=0;
+  const telemetryFresh=Date.now()-val(lastPlayer.updatedAt,lastReceived)<=5000;
+  $('connection').textContent=(telemetryFresh?'● LIVE · ':'● STALE · ')+String(lastPlayer.callsign||'PILOT');
+  $('connection').style.color=telemetryFresh?'#9bff89':'#ffd277';
+  $('connectOverlay').hidden=true;
+  draw(lastPlayer);
+ }catch(error){
+  failures++;
+  $('connection').textContent=failures>2?'RECONNECTING':'WAITING FOR DATA';
+  $('connection').style.color='#ffd277';
+  if(failures>4){showConnect(error.message||'Connection lost. Check the simulator and pairing code.');}
+  if(lastPlayer)draw(lastPlayer);
+  else if(failures>2)showConnect(error.message||'Could not connect to the simulator.');
+ }finally{
+  requestActive=false;
+  retryTimer=window.setTimeout(poll,500);
  }
- if(last)draw(last);
 }
-$('pairButton').addEventListener('click',()=>{code=$('pairInput').value.trim().toUpperCase();if(!/^[A-F0-9]{12}$/.test(code)){$('err').textContent='Enter the 8-character pairing code.';return}history.replaceState(null,'','?code='+code);$('err').textContent='Connecting…';poll()});
-if(code){$('pairInput').value=code;$('wait').hidden=true;poll()}
-setInterval(poll,250);
+$('pairButton').addEventListener('click',function(){
+ const entered=$('pairInput').value.trim().toUpperCase();
+ if(!/^[A-F0-9]{12}$/.test(entered)){
+  $('err').textContent='Pairing code must contain exactly 12 letters A–F or digits 0–9.';
+  return;
+ }
+ code=entered;history.replaceState(null,'','?code='+code);
+ $('err').textContent='Connecting to simulator…';poll();
+});
+$('pairInput').addEventListener('keydown',function(event){if(event.key==='Enter')$('pairButton').click();});
+$('pairInput').addEventListener('input',function(){this.value=this.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,12);});
+window.addEventListener('resize',function(){if(lastPlayer)draw(lastPlayer);});
+if(code){$('pairInput').value=code.toUpperCase();if(/^[A-F0-9]{12}$/.test(code.toUpperCase())){$('connectOverlay').hidden=true;poll();}else{showConnect('The pairing link is invalid. Enter the 12-character code from the simulator.');}}
+window.addEventListener('beforeunload',function(){if(retryTimer)clearTimeout(retryTimer);});
 })();
 </script>
 </body>
