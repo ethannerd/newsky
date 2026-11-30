@@ -2796,6 +2796,36 @@ body.pfd-hidden #compass {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/7.31.0/babylon.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/7.31.0/babylonjs.materials.min.js"></script>
 <script src="game.js"></script>
+<script>
+/* Camera navigation: right mouse drag pans; two-finger touch pans and pinches to zoom. */
+(function(){
+  const canvas=document.getElementById('renderCanvas');
+  if(!canvas)return;
+  canvas.addEventListener('contextmenu',e=>e.preventDefault());
+  let configured=null;
+  const configure=()=>{
+    if(typeof BABYLON==='undefined'||!BABYLON.EngineStore)return;
+    const scenes=BABYLON.EngineStore.Instances||[];
+    const scene=(BABYLON.EngineStore.LastCreatedScene)||
+      scenes.map(e=>e.scenes&&e.scenes[e.scenes.length-1]).filter(Boolean).pop();
+    const camera=scene&&scene.activeCamera;
+    if(!camera||configured===camera)return;
+    configured=camera;
+    const pointers=camera.inputs&&camera.inputs.attached&&camera.inputs.attached.pointers;
+    if(pointers){
+      /* Keep left-drag orbit, add right-drag pan, and enable two-finger pan/zoom. */
+      pointers.buttons=[0,2];
+      pointers.panningMouseButton=2;
+      pointers.pinchToPan=true;
+      pointers.multiTouchPanAndZoom=true;
+      if(camera.panningSensibility!==undefined)camera.panningSensibility=850;
+    }
+  };
+  const timer=setInterval(configure,350);
+  setTimeout(()=>clearInterval(timer),30000);
+})();
+</script>
+
 <script src="cockpit-controls.js"></script>
 <script src="wii.js"></script>
 <script src="loc.js"></script>
