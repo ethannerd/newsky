@@ -4108,7 +4108,7 @@ function physicsStep(dt){
     const revPower=Math.max(plane.throttle,0.35);
     thrustRev = ACFG.maxThrust * 0.5 * ((n1L+n1R)/100) * revPower * 0.42 * revRamp;
   } else {
-    thrustFwd = ACFG.maxThrust * 0.5 * ((n1L+n1R)/100) * plane.throttle * Math.exp(-Math.max(plane.pos.y,0)/12000);
+    thrustFwd = ACFG.maxThrust * 0.5 * ((n1L+n1R)/100) * Math.exp(-Math.max(plane.pos.y,0)/12000);
   }
 
   const k=1-Math.exp(-3.2*dt);
