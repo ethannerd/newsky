@@ -4025,6 +4025,19 @@ try{M.seat.albedoColor=new BABYLON.Color3(.74,.72,.66);M.seat.roughness=1;M.seat
     const s=CKI.meshSpecs.find(s=>s.names.includes(nm));return s?{spec:s,local:null}:null;
   }
   CKI.hitAt=hit;
+  /* Large touch-first control strip: avoids tiny 3D hit targets on phones/tablets. */
+  let touchPad=null;
+  if(isTouchDev){
+    touchPad=document.createElement('div');touchPad.id='cockpitTouchPad';
+    touchPad.style.cssText='position:fixed;z-index:500;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;grid-template-columns:repeat(4,minmax(66px,1fr));gap:7px;width:min(96vw,520px);padding:9px;border:1px solid rgba(90,190,235,.55);border-radius:14px;background:rgba(3,12,24,.88);backdrop-filter:blur(8px);box-shadow:0 8px 26px rgba(0,0,0,.45);touch-action:manipulation;';
+    touchPad.innerHTML='<button data-ck="gear">GEAR</button><button data-ck="flaps">FLAPS</button><button data-ck="spoiler">SPOILERS</button><button data-ck="ap">AP</button><button data-ck="start">ENG START</button><button data-ck="brake">BRAKE</button><button data-ck="throttleDown">THR −</button><button data-ck="throttleUp">THR +</button>';
+    const st=document.createElement('style');st.textContent='#cockpitTouchPad button{min-height:48px;border:1px solid #45627d;border-radius:9px;background:#10263d;color:#e8f6ff;font:800 12px system-ui;letter-spacing:.04em;touch-action:manipulation}#cockpitTouchPad button:active{background:#1d5578;transform:scale(.97)}';document.head.appendChild(st);document.body.appendChild(touchPad);
+    touchPad.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();},{passive:false});
+    touchPad.addEventListener('click',e=>{const b=e.target.closest('button[data-ck]');if(!b)return;const a=b.dataset.ck;
+      if(a==='gear')dispatchKey('KeyG');else if(a==='flaps')dispatchKey('KeyF');else if(a==='spoiler')dispatchKey('KeyB');else if(a==='ap')dispatchKey('KeyP');else if(a==='start')dispatchKey('KeyI');else if(a==='brake'){plane.brakeHold=!plane.brakeHold;say('WHEEL BRAKES '+(plane.brakeHold?'SET':'RELEASED'));}else if(a==='throttleUp')plane.throttle=Math.min(1,plane.throttle+.05);else if(a==='throttleDown')plane.throttle=Math.max(0,plane.throttle-.05);
+      snd('sw');});
+    scene.registerBeforeRender(()=>{touchPad.style.display=(camMode===1?'grid':'none');});
+  }
   let lastMove=0;
   canvas.addEventListener('pointermove',e=>{
     if(CKI.drag){const d=CKI.drag;plane.throttle=Math.max(0,Math.min(1,d.t0+(d.y0-e.clientY)/170));return;}
@@ -6384,11 +6397,11 @@ function applyWeatherVisuals(){
 
 try{
   const pipeline=new BABYLON.DefaultRenderingPipeline('dp',true,scene,[camera]);
-  pipeline.fxaaEnabled=true;pipeline.samples=1;pipeline.sharpenEnabled=true;pipeline.sharpen.edgeAmount=.3;pipeline.sharpen.colorAmount=1;
-  pipeline.bloomEnabled=true;pipeline.bloomThreshold=.82;
+  pipeline.fxaaEnabled=!isTouchDev;pipeline.samples=1;pipeline.sharpenEnabled=!isTouchDev;pipeline.sharpen.edgeAmount=.3;pipeline.sharpen.colorAmount=1;
+  pipeline.bloomEnabled=!isTouchDev;pipeline.bloomThreshold=.82;
   pipeline.bloomWeight=.28;pipeline.bloomKernel=56;
   pipeline.imageProcessingEnabled=true;
-  pipeline.imageProcessing.vignetteEnabled=true;
+  pipeline.imageProcessing.vignetteEnabled=!isTouchDev;
   pipeline.imageProcessing.vignetteWeight=1.5;
   pipeline.imageProcessing.vignetteStretch=.5;
   pipeline.imageProcessing.vignetteColor=new BABYLON.Color4(0,0,0,0);
@@ -6398,7 +6411,7 @@ try{
   pipeline.imageProcessing.toneMappingEnabled=true;
   pipeline.imageProcessing.toneMappingType=BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
   if(pipeline.imageProcessing.colorCurvesEnabled!==undefined){
-    pipeline.imageProcessing.colorCurvesEnabled=true;
+    pipeline.imageProcessing.colorCurvesEnabled=!isTouchDev;
     const cc=new BABYLON.ColorCurves();cc.globalSaturation=22;cc.globalContrast=6;cc.highlightsSaturation=10;cc.shadowsDensity=8;
     pipeline.imageProcessing.colorCurves=cc;
   }
@@ -6414,6 +6427,7 @@ try{
 }catch(e){}
 
 try{
+  if(isTouchDev)throw new Error('Skip glow on touch devices');
   const gl=window._glow=new BABYLON.GlowLayer('glow',scene,{blurKernelSize:16});gl.intensity=.45;
   scene.meshes.forEach(m=>{if(m.name&&/^(stars|sky)/i.test(m.name))gl.addExcludedMesh(m);});
 }catch(e){}
