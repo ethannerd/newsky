@@ -10,6 +10,18 @@
   const createBtn = $('dualCreateBtn');
   let pairUrl = '';
 
+  async function readJson(response) {
+    const body = await response.text();
+    let data;
+    try {
+      data = body ? JSON.parse(body) : {};
+    } catch (_) {
+      throw new Error('The pairing API returned a non-JSON response (HTTP ' + response.status + '). Refresh the simulator and try again.');
+    }
+    if (!response.ok) throw new Error(data.error || 'Pairing request failed (HTTP ' + response.status + ').');
+    return data;
+  }
+
   function open() {
     const source = $('mpHomeCallsign') || $('radioMyCallInp');
     if (source && source.value && !callsign.value) callsign.value = source.value.trim().toUpperCase();
@@ -35,8 +47,7 @@
         body: JSON.stringify({ callsign: pilot }),
         cache: 'no-store'
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not create pairing code.');
+      const data = await readJson(response);
       pairUrl = new URL(data.url, window.location.href).href;
       $('dualPairCode').textContent = data.code;
       $('dualPairLink').href = pairUrl;
