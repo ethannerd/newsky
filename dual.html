@@ -214,13 +214,20 @@ function showConnect(message){
  $('connectOverlay').hidden=false;
  $('err').textContent=message||'';
 }
+async function readJson(response){
+ const body=await response.text();
+ let data;
+ try{data=body?JSON.parse(body):{};}
+ catch(_){throw new Error('The pairing API returned a non-JSON response (HTTP '+response.status+'). Check that the simulator and second device are using the same current site.');}
+ if(!response.ok)throw new Error(data.error||'Connection unavailable (HTTP '+response.status+').');
+ return data;
+}
 async function poll(){
  if(!code||requestActive)return;
  requestActive=true;
  try{
   const response=await fetch('/api/dual/sessions/'+encodeURIComponent(code)+'/state',{cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Connection unavailable.');
+  const data=await readJson(response);
   lastPlayer=data.player;lastReceived=Date.now();failures=0;
   const telemetryFresh=Date.now()-val(lastPlayer.updatedAt,lastReceived)<=5000;
   $('connection').textContent=(telemetryFresh?'● LIVE · ':'● STALE · ')+String(lastPlayer.callsign||'PILOT');
