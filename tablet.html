@@ -2669,13 +2669,14 @@ function sampleSurface(x,z){
 
 status('engine');
 const canvas=document.getElementById('renderCanvas');
+canvas.style.touchAction='none';canvas.style.webkitTapHighlightColor='transparent';
 let engine=null;
-const isTouchDev=('ontouchstart' in window||navigator.maxTouchPoints>0)&&Math.min(screen.width,screen.height)<900;
-if(isTouchDev){CFG.texSize=2048;CFG.terrainGrid=161;}
-const engOpts=[{stencil:true,antialias:true,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},{stencil:true,antialias:false,failIfMajorPerformanceCaveat:false},{stencil:false,antialias:false,failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false}];
+const isTouchDev=('ontouchstart' in window||navigator.maxTouchPoints>0);
+if(isTouchDev){CFG.texSize=1024;CFG.terrainGrid=129;CFG.maxImageryTiles=36;}
+const engOpts=isTouchDev?[{stencil:false,antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false},{stencil:true,antialias:false,failIfMajorPerformanceCaveat:false}]:[{stencil:true,antialias:true,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},{stencil:true,antialias:false,failIfMajorPerformanceCaveat:false},{stencil:false,antialias:false,failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false}];
 for(const o of engOpts){try{engine=new BABYLON.Engine(canvas,o.antialias,o,true);if(engine)break;}catch(e){engine=null;}}
 if(!engine){fatal('WebGL could not start. Fixes: enable hardware acceleration in your browser settings (Chrome: Settings > System), update your browser/GPU drivers, close other heavy tabs, or try another browser (Chrome/Edge/Safari). Test at get.webgl.org');return;}
-engine.setHardwareScalingLevel(1/Math.min(window.devicePixelRatio||1,1.5));
+engine.setHardwareScalingLevel(isTouchDev?1.25:1/Math.min(window.devicePixelRatio||1,1.35));
 const scene=new BABYLON.Scene(engine);
 scene.clearColor=new BABYLON.Color4(.55,.72,.92,1);
 scene.ambientColor=new BABYLON.Color3(.4,.46,.55);
@@ -3871,7 +3872,7 @@ try{M.seat.albedoColor=new BABYLON.Color3(.74,.72,.66);M.seat.roughness=1;M.seat
 (function(){
   const CKI=window.CKI={tex:{},meshSpecs:[],hover:null,drag:null,hinted:false};
   const $=id=>document.getElementById(id);
-  const dispatchKey=code=>{window.dispatchEvent(new KeyboardEvent('keydown',{code}));window.dispatchEvent(new KeyboardEvent('keyup',{code}));};
+  const dispatchKey=code=>{document.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true,cancelable:true}));document.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true,cancelable:true}));};
   const say=(t,ms)=>{try{showMsg(t,ms||1500);}catch(e){}};
   /* ---- tiny synthesized click / chime so every control gives feedback ---- */
   let _ac=null;
@@ -4032,7 +4033,9 @@ try{M.seat.albedoColor=new BABYLON.Color3(.74,.72,.66);M.seat.roughness=1;M.seat
     let h=null;try{h=hit(e);}catch(_){}setHover(h,e);
   },true);
   canvas.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return;let h=null;try{h=hit(e);}catch(_){}
+    if(e.button!==0&&e.pointerType!=='touch')return;
+    if(e.cancelable)e.preventDefault();
+    let h=null;try{h=hit(e);}catch(_){}
     if(!h)return;
     e.stopImmediatePropagation();
     if(h.spec.drag){CKI.drag={y0:e.clientY,t0:plane.throttle};try{canvas.setPointerCapture(e.pointerId);}catch(_){}snd('lever');return;}
@@ -4364,7 +4367,7 @@ function resetAircraft(lat,lon,elev){
     const surfY=(runwayLenM>0)?runwayY:(sampleTerrain(0,0)||elev);
     const gh=ACFG.gearHeight;
     if(start==='takeoff'){
-      const startOffset=-(rw.len/2 - 120);
+      const startOffset=-(rw.len/2 - (window._activeModelId==='concorde'?300:120));
       const px=dirX*startOffset, pz=dirZ*startOffset;
       plane.pos.set(px,surfY+gh,pz);
       plane.vel.set(0,0,0);
@@ -6012,7 +6015,13 @@ function applyLivery(i){
 }
 const liverySel=document.getElementById('liverySel');
 LIVS.forEach((L,i)=>{const o=document.createElement('option');o.value=i;o.textContent=L.n;liverySel.appendChild(o);});
-liverySel.addEventListener('change',()=>applyLivery(+liverySel.value));
+liverySel.style.cssText='width:100%;min-height:52px;font-size:18px;font-weight:800;letter-spacing:.04em;padding:12px 14px;border:2px solid #31516e;border-radius:10px;background:#071525;color:#e9f6ff;';
+const livPreview=document.createElement('div');livPreview.id='liveryPreview';livPreview.style.cssText='height:74px;margin-top:8px;border:2px solid #2b4058;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 8px 22px rgba(0,0,0,.3);';
+livPreview.innerHTML='<div id="liverySwatch" style="position:absolute;inset:0;background:linear-gradient(115deg,#f5f7fa 0 48%,#0b3977 48% 75%,#f5f7fa 75%);"></div><div id="liveryName" style="position:absolute;left:12px;bottom:9px;padding:5px 9px;border-radius:6px;background:rgba(2,8,18,.82);color:#fff;font:800 13px system-ui;letter-spacing:.12em;">CLASSIC BLUE</div><div style="position:absolute;right:10px;top:9px;color:#fff;background:rgba(2,8,18,.7);padding:4px 7px;border-radius:5px;font:700 10px system-ui;">AIRCRAFT LIVERY PREVIEW</div>';
+liverySel.insertAdjacentElement('afterend',livPreview);
+function updateLiveryPreview(){const L=LIVS[+liverySel.value]||LIVS[0],hex=a=>'#'+a.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');document.getElementById('liveryName').textContent=L.n;document.getElementById('liverySwatch').style.background='linear-gradient(110deg,'+hex(L.b)+' 0 47%, '+hex(L.t)+' 47% 76%, '+hex(L.b)+' 76%), linear-gradient(90deg,'+hex(L.a)+','+hex(L.e)+')';}
+liverySel.addEventListener('change',()=>{applyLivery(+liverySel.value);updateLiveryPreview();});
+updateLiveryPreview();
 window.addEventListener('keydown',e=>{if(e.code==='KeyL'&&e.shiftKey&&overlay.classList.contains('hidden')){applyLivery(curLiv+1);liverySel.value=curLiv;showMsg('LIVERY · '+LIVS[curLiv].n,2000);}});
 applyLivery(0);
   status('terrain');
@@ -8801,6 +8810,7 @@ document.getElementById('faultToggleBtn').addEventListener('click',()=>{document
 document.querySelectorAll('.faultBtn[data-inject]').forEach(btn=>{
   btn.addEventListener('click',()=>{
     const f=btn.dataset.inject;
+    currentTOD='noon';const tod=document.getElementById('todSelect');if(tod)tod.value='noon';applyEnvironment();
     if(f==='ENG_FIRE_L')triggerFire('L');
     else if(f==='ENG_FIRE_R')triggerFire('R');
     else if(faults.has(f)){faults.clear(f);showMsg('CLEARED · '+((FAULTS[f]&&FAULTS[f].label)||f),1500);}
@@ -8878,12 +8888,13 @@ startBtn.addEventListener('click',async()=>{
 
   // --- RESOLUTION SETTINGS ---
   const RES_SETTINGS = {
-    low:   { tex: 1024, tiles: 48,  zoom: 16 },
-    med:   { tex: 2048, tiles: 96,  zoom: 17 },
+    low:   { tex: 1024, tiles: 24,  zoom: 15 },
+    med:   { tex: 2048, tiles: 48,  zoom: 16 },
     high:  { tex: 4096, tiles: 144, zoom: 18 },
     ultra: { tex: 4096, tiles: 288, zoom: 19 }
   };
   const resSelect = document.getElementById('resSelect');
+  if(isTouchDev&&resSelect){resSelect.value='low';resSelect.title='Fast touch-device preset';}
   const resVal = resSelect ? resSelect.value : 'med';
   const r = RES_SETTINGS[resVal] || RES_SETTINGS.med;
   
@@ -8924,7 +8935,7 @@ startBtn.addEventListener('click',async()=>{
     if(drawn===0)showMsg('IMAGERY UNAVAILABLE',5000);else fallback.setEnabled(false);
   }).catch(function(e){console.warn('img',e);});
   // Wait for ~60% of the imagery (or 15s), then let the player fly while the rest streams in
-  await imgGate(0.6,15000);
+  await imgGate(isTouchDev?0.25:0.45,isTouchDev?7000:10000);
   createRunway(currentLocation.code);
   resetAircraft(currentLocation.lat,currentLocation.lon,currentLocation.elev);
   plane.hold=false;loadEl.textContent='Ready';status('flying');
@@ -9028,7 +9039,7 @@ const FLEET = [
   { id:'a380', name:'Airbus A380-800', tag:'Superjumbo', pax:555, fare:65, cruise:490, cost:320000, model:'a380', camScale:1.5,
     physics:{mass:560000, wingArea:845, thrust:1200000, CLmax:1.9, gearHeight:4.7}, fixedGear:false, hasCockpit:true },
   { id:'concorde', name:'Aerospatiale/BAC Concorde', tag:'Supersonic legend', pax:100, fare:300, cruise:1170, cost:400000, model:'concorde', camScale:1.2,
-    physics:{mass:110000, wingArea:358, thrust:620000, CLmax:1.55, gearHeight:3.4}, fixedGear:false, hasCockpit:true },
+    physics:{mass:105000, wingArea:358, thrust:720000, CLmax:1.72, gearHeight:3.4}, fixedGear:false, hasCockpit:true },
   { id:'b727', name:'Boeing 727-200', tag:'Classic trijet · steam gauges', pax:149, fare:49, cruise:460, cost:450000, model:'b727', camScale:1.0,
     physics:{mass:78000, wingArea:157, thrust:200000, CLmax:1.8, gearHeight:2.5}, fixedGear:false, hasCockpit:true },
   { id:'b767', name:'Boeing 767-300ER', tag:'Widebody twin', pax:269, fare:58, cruise:488, cost:480000, model:'b767', camScale:1.25,
@@ -9125,7 +9136,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     safety: {name:'Safety Systems',   max:5,baseCost:5000,per:0.08,effect:'−8% crash penalty · +8% payout'},
   };
   const xpForLevel=l=>l*1000;
-  const fleet=()=>FLEET[C.upgrades.fleet]||FLEET[0];
+  const fleet=()=>{const max=FLEET.length-1;let idx=Number(C.upgrades.fleet);if(!Number.isFinite(idx))idx=0;idx=Math.max(0,Math.min(max,Math.floor(idx)));let unlocked=Number(C.maxFleet);if(!Number.isFinite(unlocked))unlocked=idx;unlocked=Math.max(idx,Math.min(max,Math.floor(unlocked)));if(C.upgrades.fleet!==idx||C.maxFleet!==unlocked){C.upgrades.fleet=idx;C.maxFleet=unlocked;save();}return FLEET[idx]||FLEET[0];};
   function addXP(a){C.xp+=a;let lv=0;while(C.xp>=xpForLevel(C.level)){C.xp-=xpForLevel(C.level);C.level++;lv++;}return lv;}
 
   function computeAGL(){
