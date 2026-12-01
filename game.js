@@ -927,7 +927,15 @@ fbMat.diffuseColor=new BABYLON.Color3(.3,.4,.28);fbMat.specularColor=new BABYLON
 fallback.material=fbMat;fallback.position.y=-.5;
 
 const TOD={noon:{el:1.05,sun:3.6,hemi:.75,fog:[.93,.94,.95],exp:1.18},morning:{el:.45,sun:3.0,hemi:.6,fog:[.8,.78,.78],exp:1.15},
-  golden:{el:.14,sun:2.6,hemi:.45,fog:[.92,.7,.5],exp:1.2},dusk:{el:-.04,sun:.5,hemi:.25,fog:[.28,.22,.3],exp:1.3},night:{el:-.5,sun:0,hemi:.1,fog:[.02,.03,.06],exp:1.6}};
+  golden:{el:.14,sun:2.6,hemi:.45,fog:[.92,.7,.5],exp:1.2},dusk:{el:-.04,sun:.5,hemi:.25,fog:[.28,.22,.3],exp:1.2},night:{el:-.5,sun:0,hemi:.1,fog:[.02,.03,.06],exp:1.25}};
+const TOD_AMBIENT={noon:[.32,.38,.48],morning:[.28,.32,.4],golden:[.30,.23,.18],dusk:[.10,.09,.13],night:[.035,.045,.075]};
+const ISA_T0=288.15,ISA_LAPSE=.0065,ISA_R=287.05,ISA_G=9.80665,ISA_T11=216.65;
+const ISA_P11=101325*Math.pow(ISA_T11/ISA_T0,ISA_G/(ISA_R*ISA_LAPSE));
+function isaAtmosphere(alt){
+  const h=Math.max(0,alt),temperature=h<=11000?ISA_T0-ISA_LAPSE*h:ISA_T11;
+  const pressure=h<=11000?101325*Math.pow(temperature/ISA_T0,ISA_G/(ISA_R*ISA_LAPSE)):ISA_P11*Math.exp(-ISA_G*(h-11000)/(ISA_R*ISA_T11));
+  return{density:pressure/(ISA_R*temperature),speedOfSound:Math.sqrt(1.4*ISA_R*temperature)};
+}
 let currentTOD='noon';
 function setTOD(name){currentTOD=name;applyEnvironment();}
 function applyEnvironment(){
@@ -937,12 +945,14 @@ function applyEnvironment(){
   sun.direction=dir.scale(-1).normalize();
   sun.intensity=Math.max(0,t.sun)*wx.sun;
   hemi.intensity=t.hemi*wx.hemi;
+  const ambient=TOD_AMBIENT[currentTOD]||TOD_AMBIENT.noon;
+  scene.ambientColor.set(ambient[0]*wx.hemi,ambient[1]*wx.hemi,ambient[2]*wx.hemi);
   if(skyMat){skyMat.inclination=Math.max(-.5,.5-t.el/Math.PI);skyMat.luminance=currentTOD==='night'?.05:1;}
   scene.fogDensity=wx.fogD;
   scene.fogColor=new BABYLON.Color3(...wx.fogC);
   scene.clearColor=new BABYLON.Color4(wx.fogC[0],wx.fogC[1],wx.fogC[2],1);
   scene.imageProcessingConfiguration.exposure=t.exp;
-  scene.environmentIntensity=currentTOD==='night'?.08:(currentTOD==='dusk'?.3:1);
+  scene.environmentIntensity=currentTOD==='night'?.045:(currentTOD==='dusk'?.2:1);
   nightMode=(currentTOD==='night'||currentTOD==='dusk');
 }
 let nightMode=false;
@@ -3130,7 +3140,7 @@ const cbm=tmat(cb,.45);
     R(286,74,74,28,{label:'AUTOTHROTTLE ARM',state:()=>AP.athrArmed?'ARMED':'OFF',act:()=>{snd('sw');AP.athrArmed=!AP.athrArmed;if(!AP.athrArmed){AP.athr=false;AP.spdMode=false;AP.n1Mode=false;}sync(true);}});
     R(1698,34,72,30,{label:'FLIGHT DIRECTOR RIGHT',state:()=>EFIS.fdR?'ON':'OFF',act:()=>{snd('sw');EFIS.fdR=!EFIS.fdR;AP.fd=EFIS.fdL||EFIS.fdR;sync(true);}});
     R(1698,74,72,28,{label:'V/S - FPA SELECT',state:()=>AP.vsModeType==='FPA'?'FPA':'V/S',act:()=>{if(!engageAP())return;AP.vsModeType=AP.vsModeType==='FPA'?'VS':'FPA';if(AP.vsModeType==='FPA')AP.fpaTarget=Math.atan2(AP.vsTarget,Math.max(1,Math.hypot(plane.vel.x,plane.vel.z)*196.85))*180/Math.PI;AP.vsMode=true;AP.altMode=false;AP.appr=false;AP.locMode=false;AP.lnav=false;sync(true);}});
-    R(368,74,56,28,{label:'IAS / MACH CHANGEOVER',state:()=>AP.speedUnit,act:()=>{snd('btn');const rho=1.225*Math.exp(-Math.max(plane.pos.y,0)/8500);if(AP.speedUnit==='IAS'){AP.speedUnit='MACH';AP.machTarget=AP.spdTarget/(340*Math.sqrt(rho/1.225)*1.94384);}else{AP.speedUnit='IAS';AP.spdTarget=Math.round(AP.machTarget*340*Math.sqrt(rho/1.225)*1.94384);}say(AP.speedUnit+' SELECTED');sync(true);}});
+    R(368,74,56,28,{label:'IAS / MACH CHANGEOVER',state:()=>AP.speedUnit,act:()=>{snd('btn');const atmo=isaAtmosphere(plane.pos.y);if(AP.speedUnit==='IAS'){AP.speedUnit='MACH';AP.machTarget=AP.spdTarget/(atmo.speedOfSound*Math.sqrt(atmo.density/1.225)*1.94384);}else{AP.speedUnit='IAS';AP.spdTarget=Math.round(AP.machTarget*atmo.speedOfSound*Math.sqrt(atmo.density/1.225)*1.94384);}say(AP.speedUnit+' SELECTED');sync(true);}});
     R(430,74,58,28,{label:'CLIMB / CONTINUOUS THRUST',state:()=>AP.thrustMode,act:()=>{snd('sw');AP.thrustMode=AP.thrustMode==='CLB'?'CON':'CLB';say('THRUST '+AP.thrustMode);sync(true);}});
     R(496,74,78,28,{label:'AUTOTHROTTLE ENGAGE',state:()=>AP.athr&&(AP.spdMode||AP.n1Mode)?'ENGAGED':'OFF',act:()=>{snd('btn');selectSpeed();sync(true);}});
     R(582,74,76,28,{label:'AUTOPILOT DISENGAGE BAR',state:()=>AP.apInhibit?'DOWN · INHIBITED':'UP',act:()=>{snd('lever');if(!AP.apInhibit){AP.apInhibit=true;AP.master=false;AP.appr=false;AP.locMode=false;AP.lnav=false;AP.hdgMode=false;AP.altMode=false;AP.vsMode=false;AP.lvlChg=false;AP.vnav=false;}else AP.apInhibit=false;sync(true);}});
@@ -4335,7 +4345,7 @@ function physicsStep(dt){
   const beta=Va>.8?Math.asin(BABYLON.Scalar.Clamp(v/Va,-1,1)):0;
   plane.alpha=alpha;
   const alt=Math.max(plane.pos.y,0);
-  const rho=1.225*Math.exp(-alt/8500);
+  const atmo=isaAtmosphere(alt),rho=atmo.density;
   const fl=FLAPS[plane.flaps];
 
   const ghPreview=sampleSurface(plane.pos.x,plane.pos.z);
@@ -4363,7 +4373,7 @@ function physicsStep(dt){
   const spDrag=plane.spoilerVisual*(plane.onGround?0.18:0.28);
   const brakeDrag=(plane.brakeHold&&Va<80)?.05:0;
   let CD=ACFG.CD0+ACFG.k*CL*CL+fl.cd+gearDrag+spDrag+brakeDrag+.014*iceK;
-  { const mach=Va/(340.3-.0065*alt*.6); if(mach>.78)CD+=Math.pow(mach-.78,2)*9; }
+  { const mach=Va/atmo.speedOfSound; if(mach>.78)CD+=Math.pow(mach-.78,2)*9; }
   CD -= ACFG.k*CL*CL*geStrength*0.62;
   const q=.5*rho*Va*Va;
   const L=q*ACFG.wingArea*CL;
@@ -5195,9 +5205,9 @@ function computeAirspeed(){
   const vB=BABYLON.Vector3.TransformNormal(airVel,invM);
   const Va=Math.sqrt(vB.x*vB.x+vB.y*vB.y+vB.z*vB.z);
   const alt=Math.max(plane.pos.y,0);
-  const rho=1.225*Math.exp(-alt/8500);
+  const atmo=isaAtmosphere(alt),rho=atmo.density;
   let kias=Va*Math.sqrt(rho/1.225)*1.94384;
-  let mach=Va/340;
+  let mach=Va/atmo.speedOfSound;
   if(faults.has('ADC_FAULT')){
     const t=performance.now()*0.001;
     kias += Math.sin(t*3.1)*12 + Math.sin(t*7.7)*6;
@@ -5385,8 +5395,8 @@ function drawPFD(ctx,W,H,hdg,pitch,bank,side){
     ctx.beginPath();ctx.moveTo(sx+sw-u*3.5,y);ctx.lineTo(sx+sw-u*1.5,y);ctx.stroke();
     if(k%20===0)ctx.fillText(k,sx+sw-u*5,y+u*1.4);}
   if(AP.athr&&AP.spdMode){
-    const rho=1.225*Math.exp(-Math.max(plane.pos.y,0)/8500);
-    const selectedKts=AP.speedUnit==='MACH'?AP.machTarget*340*Math.sqrt(rho/1.225)*1.94384:AP.spdTarget;
+    const atmo=isaAtmosphere(plane.pos.y);
+    const selectedKts=AP.speedUnit==='MACH'?AP.machTarget*atmo.speedOfSound*Math.sqrt(atmo.density/1.225)*1.94384:AP.spdTarget;
     const bugY=ky(selectedKts);
     if(bugY>ay-ah&&bugY<ay+ah){ctx.fillStyle='#df5ae8';ctx.beginPath();ctx.moveTo(sx+sw-u*1,bugY);ctx.lineTo(sx+sw-u*4,bugY-u*2);ctx.lineTo(sx+sw-u*4,bugY+u*2);ctx.closePath();ctx.fill();}
   }
@@ -8781,8 +8791,8 @@ function updateAutopilot(dt){
   const air=computeAirspeed(),kts=air.kias;
   if(AP.athr&&AP.athrArmed){
     if(AP.spdMode){
-      const rho=1.225*Math.exp(-Math.max(plane.pos.y,0)/8500);
-      const targetKts=AP.speedUnit==='MACH'?AP.machTarget*340*Math.sqrt(rho/1.225)*1.94384:AP.spdTarget;
+      const atmo=isaAtmosphere(plane.pos.y);
+      const targetKts=AP.speedUnit==='MACH'?AP.machTarget*atmo.speedOfSound*Math.sqrt(atmo.density/1.225)*1.94384:AP.spdTarget;
       const err=targetKts-kts;
       plane.throttle=BABYLON.Scalar.Clamp(plane.throttle+(err*.012)*dt*(Math.abs(err)>10?1.6:1),0,1);
     }else if(AP.n1Mode){
@@ -13947,7 +13957,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         for(let i=0;i<14;i++){const x=S/2+(Math.random()-.5)*S*.42,y=S/2+(Math.random()-.5)*S*.42,r=S*(.16+Math.random()*.16);
           const g=c.createRadialGradient(x,y,1,x,y,r);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(.6,'rgba(255,255,255,.25)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,S,S);}});
       cloudRoot.getChildMeshes().forEach(m=>m.isVisible=false);
-      const NCL=HQ?36:20,PER=HQ?12:8,TILE=46000;
+      const NCL=HQ?24:12,PER=HQ?8:4,TILE=46000;
       const sps=new BABYLON.SolidParticleSystem('cumulus',scene,{updatable:true,isPickable:false});
       const q=BABYLON.MeshBuilder.CreatePlane('cuq',{size:1},scene);
       sps.billboard=true;sps.addShape(q,NCL*PER);q.dispose();
@@ -13955,7 +13965,24 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
       const mat=new BABYLON.StandardMaterial('cuM',scene);mat.diffuseTexture=puffTex;mat.useAlphaFromDiffuseTexture=true;mat.disableLighting=true;
       mat.emissiveColor=new BABYLON.Color3(1,1,1);mat.backFaceCulling=false;mat.alphaMode=BABYLON.Engine.ALPHA_COMBINE;mat.fogEnabled=true;
       cm.material=mat;cm.alwaysSelectAsActiveMesh=true;cm.isPickable=false;
-      const C=[];for(let i=0;i<NCL;i++)C.push({x:(Math.random()-.5)*TILE,z:(Math.random()-.5)*TILE,y:1350+Math.random()*2100,w:620+Math.random()*1020,tall:.55+Math.random()*.9});
+      const bands=[
+        {name:'low',minY:1700,maxY:3400,minW:550,maxW:1450},
+        {name:'mid',minY:3900,maxY:6100,minW:900,maxW:2100},
+        {name:'high',minY:7200,maxY:9400,minW:1350,maxW:2850}
+      ];
+      const PER_BAND=NCL/bands.length,C=[];
+      bands.forEach(b=>{for(let i=0;i<PER_BAND;i++)C.push({
+        x:(Math.random()-.5)*TILE,z:(Math.random()-.5)*TILE,
+        y:b.minY+Math.random()*(b.maxY-b.minY),w:b.minW+Math.random()*(b.maxW-b.minW),
+        tall:.55+Math.random()*.9,band:b.name,_i:i
+      });});
+      const clamp01=v=>Math.max(0,Math.min(1,v));
+      const defaultCloudPrefs={cover:100,opacity:100,low:true,mid:true,high:true};
+      const cloudPrefs=()=>window._cloudLayerPrefs||defaultCloudPrefs;
+      const cloudIsVisible=(cl,prefs)=>{
+        const cover=clamp01(Number(prefs.cover??100)/100)*clamp01(Number(currentWeather.cloudCount??1)*.48);
+        return prefs[cl.band]!==false&&cl._i<PER_BAND*cover;
+      };
       sps.computeParticleTextures=false;sps.depthSortParticles=false;sps.sortParticles=false;
       sps.initParticles=()=>{for(let i=0;i<sps.nbParticles;i++){const p=sps.particles[i],cl=C[(i/PER)|0],k=i%PER;
         const a=Math.random()*Math.PI*2,rr=Math.sqrt(Math.random()),hgt=Math.pow(Math.random(),1.55);
@@ -13969,10 +13996,9 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         mistDiv.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:8;background:radial-gradient(circle at 50% 50%,rgba(235,244,255,.42),rgba(205,224,248,.68));opacity:0;transition:opacity .18s ease-out;';
         document.body.appendChild(mistDiv);
       }catch(e){}
-      sps.updateParticle=p=>{const cl=p._cl,px=plane.pos.x,pz=plane.pos.z;
+      sps.updateParticle=p=>{const cl=p._cl,px=plane.pos.x,pz=plane.pos.z,prefs=cloudPrefs();
         const wx=((cl.x-px)%TILE+TILE*1.5)%TILE-TILE/2,wz=((cl.z-pz)%TILE+TILE*1.5)%TILE-TILE/2;
-        const show=p._k<PER&&((cl._i)/NCL)<Math.min(1,(currentWeather.cloudCount||1)*.48);
-        p.isVisible=show;
+        p.isVisible=p._k<PER&&cloudIsVisible(cl,prefs);
         p.position.set(px+wx+p._o.x,cl.y+p._o.y,pz+wz+p._o.z);
         const l=(.62+.38*p._hgt)*tint;
         if(currentTOD==='golden'||currentTOD==='dusk'){
@@ -13983,9 +14009,8 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         }else{
           p.color.r=l;p.color.g=l;p.color.b=Math.min(1,l*1.05+.03);
         }
-        p.color.a=.92;
+        p.color.a=.92*clamp01(Number(prefs.opacity??100)/100);
         return p;};
-      C.forEach((c,i)=>c._i=i);
       let fr=0,lastPx=-1e9,lastPz=-1e9;
       sps.setParticles();
       scene.onBeforeRenderObservable.add(()=>{
@@ -13994,17 +14019,16 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         const moved=(Math.abs(plane.pos.x-lastPx)+Math.abs(plane.pos.z-lastPz))>110;
         if((fr%step)!==0&&!moved)return;
         lastPx=plane.pos.x;lastPz=plane.pos.z;
-        tint=(currentWeather.cloudB||1)*(currentTOD==='night'?.12:currentTOD==='dusk'?.48:currentTOD==='golden'?.92:1);
+        tint=(currentWeather.cloudB||1)*(currentTOD==='night'?.2:currentTOD==='dusk'?.48:currentTOD==='golden'?.92:1);
         if(currentTOD==='golden')mat.emissiveColor.set(1,.84,.68);
         else if(currentTOD==='dusk')mat.emissiveColor.set(.95,.76,.72);
         else mat.emissiveColor.set(1,1,1);
         sps.setParticles();
         if(mistDiv){
-          let inCloud=0;
-          const lim=Math.min(1,(currentWeather.cloudCount||1)*.48);
+          let inCloud=0;const prefs=cloudPrefs();
           for(let i=0;i<C.length;i++){
-            if((i/NCL)>=lim)continue;
             const cl=C[i];
+            if(!cloudIsVisible(cl,prefs))continue;
             const wx=((cl.x-plane.pos.x)%TILE+TILE*1.5)%TILE-TILE/2;
             const wz=((cl.z-plane.pos.z)%TILE+TILE*1.5)%TILE-TILE/2;
             const dy=plane.pos.y-(cl.y+cl.w*cl.tall*.45);
@@ -14098,7 +14122,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         // never render below the screen's own resolution; higher levels use the display's extra pixel density
         const dpr=window.devicePixelRatio||1;
         engine.setHardwareScalingLevel(1/Math.min(dpr,[1,1.25,1.5,2][n]));
-        if(dp){dp.samples=[1,1,1,2][n];dp.fxaaEnabled=true;dp.sharpenEnabled=true;dp.sharpen.edgeAmount=n>=2?.32:.4;dp.sharpen.colorAmount=1;
+        if(dp){dp.samples=[1,1,1,2][n];dp.fxaaEnabled=n>=1;dp.sharpenEnabled=n>=1;dp.sharpen.edgeAmount=n>=2?.32:.4;dp.sharpen.colorAmount=1;
           dp.bloomEnabled=n>=1;dp.bloomWeight=[0,.24,.28,.34][n];}
         try{if(window._glow)window._glow.isEnabled=n>=1;}catch(e){}
         try{const c=window._csm;if(c){sun.shadowEnabled=n>=1;c.numCascades=[1,2,2,3][n];c.shadowMaxZ=[350,550,850,1200][n];c.filteringQuality=n>=2?BABYLON.ShadowGenerator.QUALITY_MEDIUM:BABYLON.ShadowGenerator.QUALITY_LOW;}}catch(e){console.warn('q shadows',e);}
@@ -14172,7 +14196,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     const COMMON=`
 precision highp float;
 uniform vec3 uSunDir,uMoonDir,uZenith,uHorizon,uHorizonSun,uSunCol,uCloudLit,uCloudShade,uCamPos,uAmb;
-uniform float uNight,uCloudCov,uCirrus,uSunVis,uTime,uPost,uMoonI,uCloudHi,uOct;
+uniform float uNight,uCloudCov,uCloudOpacity,uCirrus,uSunVis,uTime,uPost,uMoonI,uCloudHi,uOct;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float h31(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -14221,7 +14245,7 @@ vec3 clouds(vec3 d,vec3 col,float lodk){
     vec3 cc=mix(uCloudShade,uCloudLit,lit*(1.-.35*dens*dens));
     cc+=uSunCol*.10*pow(max(dot(d,uSunDir),0.),5.)*(1.-dens*.7)*uSunVis;
     cc=mix(cc,hz,(1.-fade)*.7+exp(-d.y*9.)*.35);
-    col=mix(col,cc,dens*fade*clamp(.15+uCloudCov*1.6,0.,1.));}
+    col=mix(col,cc,dens*fade*clamp(.15+uCloudCov*1.6,0.,1.)*uCloudOpacity);}
   if(uCirrus>.01&&uCamPos.y<9000.){
     float t=(9800.-uCamPos.y)/d.y;
     vec2 w=uCamPos.xz+d.xz*t;
@@ -14231,7 +14255,7 @@ vec3 clouds(vec3 d,vec3 col,float lodk){
     float a=smoothstep(.46,.84,n)*uCirrus*fade;
     vec3 cc=uCloudLit*1.08+uSunCol*.14*pow(max(dot(d,uSunDir),0.),4.)*uSunVis;
     cc=mix(cc,hz,exp(-d.y*8.)*.5);
-    col=mix(col,cc,a*.62);}
+    col=mix(col,cc,a*.62*uCloudOpacity);}
   return col;}
 vec3 stars(vec3 d,vec3 col){
   if(uNight<.01||d.y<-.02)return col;
@@ -14319,7 +14343,7 @@ void main(){
   if(uPost<.5){col=aces(col*1.18);col=pow(col,vec3(1./2.2));}
   gl_FragColor=vec4(col,1.);}`;
 
-    const UNI=['worldViewProjection','world','uSunDir','uMoonDir','uZenith','uHorizon','uHorizonSun','uSunCol','uCloudLit','uCloudShade','uCamPos','uAmb','uNight','uCloudCov','uCirrus','uSunVis','uTime','uPost','uMoonI','uCloudHi','uFogCol','uWaterCol','uShallow','uFogD','uWind','uChop','uCloudRefl','uOct','uWaves'];
+    const UNI=['worldViewProjection','world','uSunDir','uMoonDir','uZenith','uHorizon','uHorizonSun','uSunCol','uCloudLit','uCloudShade','uCamPos','uAmb','uNight','uCloudCov','uCloudOpacity','uCirrus','uSunVis','uTime','uPost','uMoonI','uCloudHi','uFogCol','uWaterCol','uShallow','uFogD','uWind','uChop','uCloudRefl','uOct','uWaves'];
     const mats=[];
     let skyM=null,waterM=null;
     try{skyM=new SM('gfx5sky',scene,{vertex:'gfx5sky',fragment:'gfx5sky'},{attributes:['position'],uniforms:UNI});skyM.backFaceCulling=false;skyM.disableDepthWrite=true;skyM.fogEnabled=false;skybox.material=skyM;mats.push(skyM);}catch(e){console.warn('[gfx5] sky',e);skyM=null;}
@@ -14342,6 +14366,7 @@ void main(){
       const dx=sx/len,dy=sy/len,dz=sz/len;
       const el=Math.asin(clamp(dy,-1,1))*180/Math.PI;
       const wx=currentWeather||WEATHER.clear,wm=WXM[wx.name]||WXM.CLEAR;
+      const cp=window._cloudLayerPrefs||{};
       let [zen,hor,hs]=kf(el);
       const sc=sunRad(el),oc=wm.oc;
       const g=lum3(hor);
@@ -14361,7 +14386,10 @@ void main(){
       let mx=-dx*.8+.25,my=-dy*.75+.34,mz=-dz*.8+.1;const ml=Math.hypot(mx,my,mz);vec.uMoonDir.set(mx/ml,my/ml,mz/ml);setAll(m=>m.setVector3('uMoonDir',vec.uMoonDir));
       setV('uZenith',zen);setV('uHorizon',hor);setV('uHorizonSun',hs);setV('uSunCol',sc);setV('uCloudLit',lit);setV('uCloudShade',shade);setV('uAmb',amb);
       setF('uSunVis',sunVis);setF('uNight',night*(1-oc*.9)*(1-fogMix));setF('uMoonI',night*(1-oc)*(1-fogMix));
-      setF('uCloudCov',wm.cov*(1-fogMix*.6));setF('uCirrus',wm.cir*(1-oc)*(1-fogMix));setF('uCloudHi',wm.hi);setF('uPost',st.post?1:0);
+      const cloudCover=clamp(Number(cp.cover??100)/100,0,1);
+      setF('uCloudOpacity',clamp(Number(cp.opacity??100)/100,0,1));
+      setF('uCloudCov',wm.cov*(1-fogMix*.6)*cloudCover*(cp.mid===false?0:1));
+      setF('uCirrus',wm.cir*(1-oc)*(1-fogMix)*cloudCover*(cp.high===false?0:1));setF('uCloudHi',wm.hi);setF('uPost',st.post?1:0);
       const wd=clamp(lum3(amb)*5,0,1);
       setV('uWaterCol',mix3([.010,.030,.050],[.018,.070,.092],wd));setV('uShallow',mix3([0,.01,.012],[.015,.075,.07],wd));
       setF('uWind',clamp((wx.wind||4)/22,0,1));setF('uChop',clamp(.30+(wx.wind||4)/22*.85+(wx.rain?.12:0),0,1.05));
@@ -14394,7 +14422,9 @@ void main(){
       scene.onBeforeRenderObservable.add(()=>{
       try{
         const cam=scene.activeCamera||camera,cp=cam.globalPosition||cam.position;
-        const key=sun.direction.x.toFixed(3)+sun.direction.y.toFixed(3)+(currentWeather&&currentWeather.name)+(window._gq|0);
+        const cloudPrefsNow=window._cloudLayerPrefs||{};
+        const key=sun.direction.x.toFixed(3)+sun.direction.y.toFixed(3)+(currentWeather&&currentWeather.name)+(window._gq|0)+
+          (cloudPrefsNow.cover??100)+(cloudPrefsNow.mid===false?0:1)+(cloudPrefsNow.high===false?0:1);
         if(key!==lastKey||(fr%90===0)){lastKey=key;st.post=!!(scene.postProcessRenderPipelineManager.supportedPipelines[0]);recompute();}
         fr++;
         vec.uCamPos.set(cp.x,cp.y,cp.z);
@@ -18762,6 +18792,7 @@ scene.onBeforeRenderObservable.add(()=>{
     prefs.cover=clamp(+prefs.cover||0,0,100);prefs.opacity=clamp(+prefs.opacity||0,10,100);
 
     function apply(){
+      window._cloudLayerPrefs={cover:prefs.cover,opacity:prefs.opacity,low:!!prefs.low,mid:!!prefs.mid,high:!!prefs.high};
       const on=[prefs.low,prefs.mid,prefs.high];
       layers.forEach((ly,L)=>{
         const keep=Math.round(ly.planes.length*prefs.cover/100);
