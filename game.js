@@ -244,9 +244,9 @@ const RUNWAYS = Object.freeze({
   PGUM:{hdg:60,len:3197,wid:61},
 
   // ===== Special / remote / unusual strips (all approx — verify) =====
-  VNLK:{hdg:60,len:527,wid:20},     // Lukla, Nepal (Tenzing-Hillary) — approx, ~2860 m elev
-  VNKT:{hdg:20,len:3050,wid:45},    // Kathmandu Tribhuvan — approx
-  VQPR:{hdg:150,len:2265,wid:45},   // Paro, Bhutan — approx
+  VNLK:{hdg:60,len:527,wid:30,des:['06','24']},     // Lukla — single 527 m runway
+  VNKT:{hdg:20,len:3350,wid:45,des:['02','20']},   // Kathmandu — single 3,350 m runway
+  VQPR:{hdg:150,len:2265,wid:30,des:['15','33']},  // Paro — single 2,265 m runway
   TNCS:{hdg:100,len:400,wid:30},    // Saba (Juancho E. Yrausquin), Caribbean — approx
   TNCM:{hdg:100,len:2180,wid:45},   // Princess Juliana, St. Maarten — approx
   LXGB:{hdg:90,len:1800,wid:45},    // Gibraltar — approx
@@ -498,12 +498,117 @@ const LOCS = Object.freeze({
   GREENLAND:{lat:72.0,lon:-40.0,elev:2000},
 });
 
+// Runway threshold coordinates and dimensions from the OurAirports runway dataset.
+// Each row is [low end, high end, length ft, width ft, low lat/lon, high lat/lon].
+const AIRPORT_RUNWAY_DATA={
+  KJFK:[
+    ['04L','22R',12079,200,40.622002,-73.785599,40.650509,-73.763322],
+    ['04R','22L',8400,200,40.625401,-73.770302,40.645199,-73.754898],
+    ['13L','31R',10000,200,40.657799,-73.790199,40.643700,-73.759300],
+    ['13R','31L',14511,200,40.648399,-73.816704,40.627899,-73.771599]
+  ],
+  KLAX:[
+    ['06L','24R',8926,150,33.949119,-118.431187,33.952112,-118.401954],
+    ['06R','24L',10859,150,33.946820,-118.434693,33.950470,-118.399063],
+    ['07L','25R',12894,150,33.935556,-118.422089,33.939881,-118.379794],
+    ['07R','25L',11095,200,33.933659,-118.419074,33.937371,-118.382700]
+  ],
+  KORD:[
+    ['04L','22R',7500,150,41.981701,-87.913903,41.997501,-87.896401],
+    ['04R','22L',8075,150,41.953300,-87.899399,41.969898,-87.879798],
+    ['09C','27C',11245,200,41.988310,-87.931584,41.988326,-87.890211],
+    ['09L','27R',7500,150,42.002831,-87.926674,42.002831,-87.899086],
+    ['09R','27L',11260,150,41.983894,-87.931569,41.983900,-87.890155],
+    ['10C','28C',10800,200,41.965698,-87.931503,41.965698,-87.891800],
+    ['10L','28R',13000,150,41.969002,-87.931503,41.969100,-87.883698],
+    ['10R','28L',7500,150,41.957200,-87.927902,41.957244,-87.900291]
+  ],
+  KATL:[
+    ['08L','26R',9000,150,33.649502,-84.439003,33.649502,-84.409500],
+    ['08R','26L',9999,150,33.646801,-84.438400,33.646801,-84.405502],
+    ['09L','27R',12390,150,33.634701,-84.447998,33.634703,-84.407266],
+    ['09R','27L',9000,150,33.631802,-84.447998,33.631802,-84.418404],
+    ['10','28',9000,150,33.620300,-84.447899,33.620300,-84.418297]
+  ],
+  KDEN:[
+    ['07','25',12000,150,39.840945,-104.726656,39.840698,-104.683998],
+    ['08','26',12000,150,39.877556,-104.662230,39.877244,-104.619486],
+    ['16L','34R',12000,150,39.896999,-104.686996,39.864101,-104.686996],
+    ['16R','34L',16000,200,39.895802,-104.695999,39.851887,-104.696588],
+    ['17L','35R',12000,150,39.864952,-104.641304,39.832020,-104.641710],
+    ['17R','35L',12000,150,39.861198,-104.660004,39.828313,-104.660551]
+  ],
+  CYYZ:[
+    ['05','23',11120,200,43.674170,-79.664080,43.695161,-79.633597],
+    ['06L','24R',9697,200,43.661049,-79.623428,43.679373,-79.596845],
+    ['06R','24L',9000,200,43.658298,-79.621925,43.675289,-79.597237],
+    ['15L','33R',11050,200,43.692818,-79.643306,43.670805,-79.614553],
+    ['15R','33L',9088,200,43.686077,-79.652704,43.667989,-79.629087]
+  ],
+  EGLL:[
+    ['09L','27R',12799,164,51.477490,-0.489439,51.477681,-0.433227],
+    ['09R','27L',12001,164,51.464780,-0.486808,51.464957,-0.434048]
+  ],
+  LFPG:[
+    ['08L','26R',13829,148,48.995701,2.552740,48.998798,2.610180],
+    ['08R','26L',8858,197,48.992901,2.565660,48.994899,2.602430],
+    ['09L','27R',8858,197,49.024700,2.524890,49.026699,2.561690],
+    ['09R','27L',13780,148,49.020599,2.513060,49.023701,2.570290]
+  ],
+  OMDB:[
+    ['12L','30R',14275,197,25.264627,55.350422,25.247709,55.380932],
+    ['12R','30L',14590,197,25.252836,55.364376,25.235919,55.394882]
+  ],
+  RJTT:[
+    ['04','22',8202,200,35.549015,139.761274,35.567459,139.777114],
+    ['05','23',8202,200,35.524003,139.803464,35.540598,139.822125],
+    ['16L','34R',11024,200,35.565897,139.786553,35.539694,139.805136],
+    ['16R','34L',9843,200,35.559986,139.769067,35.536600,139.785669]
+  ],
+  VHHH:[
+    ['07C','25C',12467,197,22.310400,113.896004,22.321600,113.931000],
+    ['07L','25R',12467,197,22.321074,113.880692,22.332306,113.915558],
+    ['07R','25L',12467,197,22.296200,113.898003,22.307431,113.932819]
+  ],
+  VTBS:[
+    ['01','19',13123,197,13.656697,100.751831,13.691714,100.761032],
+    ['02L','20R',13123,197,13.665170,100.729240,13.700160,100.738440],
+    ['02R','20L',12139,197,13.671278,100.734665,13.703669,100.743179]
+  ],
+  YSSY:[
+    ['07','25',8300,148,-33.943747,151.163596,-33.937500,151.190002],
+    ['16L','34R',7999,148,-33.949601,151.188322,-33.971100,151.194000],
+    ['16R','34L',12999,148,-33.929343,151.171590,-33.964267,151.180646]
+  ],
+  VNLK:[['06','24',1729,98,27.685678,86.727219,27.688025,86.731718]],
+  VNKT:[['02','20',10991,148,27.683800,85.353401,27.709400,85.364799]],
+  VQPR:[['15','33',7431,98,27.412162,89.419060,27.394393,89.430371]]
+};
+
+function configureAirportRunways(code){
+  const rw=RUNWAYS[code],airport=LOCS[code],rows=AIRPORT_RUNWAY_DATA[code];
+  if(!rw||!airport||!rows)return rw;
+  const latScale=111132,lonScale=111320*Math.cos(airport.lat*Math.PI/180);
+  const layout=rows.map(([low,high,lengthFt,widthFt,lat1,lon1,lat2,lon2])=>{
+    const ax=(lon1-airport.lon)*lonScale,az=-(lat1-airport.lat)*latScale;
+    const bx=(lon2-airport.lon)*lonScale,bz=-(lat2-airport.lat)*latScale;
+    const dx=bx-ax,dz=bz-az,distance=Math.hypot(dx,dz);
+    return {
+      hdg:(Math.atan2(dx,-dz)*180/Math.PI+360)%360,
+      len:lengthFt*.3048,wid:widthFt*.3048,des:[low,high],
+      cx:(ax+bx)/2,cz:(az+bz)/2,ux:dx/distance,uz:dz/distance
+    };
+  });
+  Object.assign(rw,layout[0],{extras:layout.slice(1)});
+  return rw;
+}
+
 // Consistency check: every runway airport should have a location.
 for (const icao of Object.keys(RUNWAYS)) {
   if (!LOCS[icao]) console.warn(`No LOCS entry for ${icao}`);
 }
 
-let runwayMesh=null, runwayY=0, runwayHdgDeg=0, runwayLenM=0, runwayWidM=0;
+let runwayMesh=null, runwayY=0, runwayHdgDeg=0, runwayLenM=0, runwayWidM=0,runwayCenterX=0,runwayCenterZ=0;
 
 const WEATHER={
    clear:    {name:'CLEAR',      fogD:0.00008,fogC:[.18,.48,.88],sun:1.2,hemi:1.1,cloudB:1.0, cloudCount:0.6, rain:0, snow:0, wind:2,  gust:0.5,turb:0.15},
@@ -521,7 +626,7 @@ let M_PER_DEG_LAT=111132,M_PER_DEG_LON=111320*Math.cos(47.4647*Math.PI/180);
 
 const worldToLL=(x,z)=>({lat:CFG.origin.lat-z/M_PER_DEG_LAT,lon:CFG.origin.lon+x/M_PER_DEG_LON});
 const llToWorld=(lat,lon)=>({x:(lon-CFG.origin.lon)*M_PER_DEG_LON,z:-(lat-CFG.origin.lat)*M_PER_DEG_LAT});
-const CFG={origin:{lat:47.4647,lon:8.5492},terrainExtent:18000,terrainGrid:225,texSize:2048,
+const CFG={origin:{lat:47.4647,lon:8.5492},terrainExtent:18000,terrainGrid:193,texSize:2048,
   maxImageryTiles:72,maxHeightTiles:16,heightZoom:13,rebuildDist:3000,tileTimeout:12000};
 const lon2tx=(lon,z)=>(lon+180)/360*Math.pow(2,z);
 const lat2ty=(lat,z)=>{const r=lat*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z);};
@@ -718,7 +823,8 @@ const sampleTerrain=(x,z)=>{const ll=worldToLL(x,z);return sampleH(ll.lat,ll.lon
 function airportBlend(x,z){
   if(!(runwayLenM>0))return null;
   const h=runwayHdgDeg*Math.PI/180;
-  const lz=x*Math.sin(h)-z*Math.cos(h), lx=-(x*Math.cos(h)+z*Math.sin(h));
+  const dx=x-runwayCenterX,dz=z-runwayCenterZ;
+  const lz=dx*Math.sin(h)-dz*Math.cos(h), lx=-(dx*Math.cos(h)+dz*Math.sin(h));
   const ex=Math.max(0,-(runwayWidM/2+200)-lx, lx-(runwayWidM/2+640));
   const ez=Math.max(0,Math.abs(lz)-(runwayLenM/2+130));
   let e=Math.hypot(ex,ez);
@@ -755,7 +861,7 @@ const isTouchDev=('ontouchstart' in window||navigator.maxTouchPoints>0)&&(
   (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||
   (window.matchMedia&&matchMedia('(pointer: coarse)').matches&&!matchMedia('(pointer: fine)').matches));
 if(isTouchDev){CFG.texSize=1024;CFG.terrainGrid=129;CFG.maxImageryTiles=36;}
-const engOpts=isTouchDev?[{stencil:false,antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false},{stencil:true,antialias:false,failIfMajorPerformanceCaveat:false}]:[{stencil:true,antialias:true,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},{stencil:true,antialias:false,failIfMajorPerformanceCaveat:false},{stencil:false,antialias:false,failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false}];
+const engOpts=isTouchDev?[{stencil:false,antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false},{stencil:true,antialias:false,failIfMajorPerformanceCaveat:false}]:[{stencil:true,antialias:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:false},{stencil:true,antialias:false,failIfMajorPerformanceCaveat:false},{stencil:false,antialias:false,failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false}];
 for(const o of engOpts){try{engine=new BABYLON.Engine(canvas,o.antialias,o,true);if(engine)break;}catch(e){engine=null;}}
 if(!engine){fatal('WebGL could not start. Fixes: enable hardware acceleration in your browser settings (Chrome: Settings > System), update your browser/GPU drivers, close other heavy tabs, or try another browser (Chrome/Edge/Safari). Test at get.webgl.org');return;}
 engine.setHardwareScalingLevel(isTouchDev?1.25:1/Math.min(window.devicePixelRatio||1,1.35));
@@ -1756,7 +1862,8 @@ function makeRunwaySlab(rw,px,pz,idx){
   const c=tex.getContext();
   c.fillStyle='#2b2b2f';c.fillRect(0,0,TW,TH);
   for(let i=0;i<120;i++){const v=(30+Math.random()*18)|0;c.fillStyle=`rgba(${v},${v},${v+2},.22)`;c.fillRect(0,Math.random()*TH,TW,8+Math.random()*90);}
-  for(let i=0;i<16000;i++){const v=(30+Math.random()*34)|0,s=1+Math.random()*2.5;c.fillStyle=`rgba(${v},${v},${v+3},.32)`;c.fillRect(Math.random()*TW,Math.random()*TH,s,s);}
+  const grainCount=idx?1200:2400;
+  for(let i=0;i<grainCount;i++){const v=(30+Math.random()*34)|0,s=1+Math.random()*2.5;c.fillStyle=`rgba(${v},${v},${v+3},.32)`;c.fillRect(Math.random()*TW,Math.random()*TH,s,s);}
   c.fillStyle='rgba(18,18,20,.4)';for(let x=TW/6;x<TW-1;x+=TW/6)c.fillRect(x,0,2,TH);
   for(let i=0;i<60;i++){c.fillStyle='rgba(15,15,16,.25)';c.fillRect(Math.random()*TW,Math.random()*TH,1+Math.random()*2,30+Math.random()*200);}
   const rub=(y0,y1)=>{for(let i=0;i<1400;i++){const y=y0+Math.random()*(y1-y0),sp=Math.random()<.6?.16:.32,x=TW/2+(Math.random()-.5)*TW*sp+(Math.random()<.5?-1:1)*TW*.07;
@@ -1792,18 +1899,24 @@ function createRunway_BASE_(code){
   if(runwayMesh){runwayMesh.dispose();runwayMesh=null;}
   const oldSh=scene.getMeshByName('rwShoulder'); if(oldSh)oldSh.dispose();
   ksExtraMeshes.forEach(m=>{try{m.dispose();}catch(e){}});ksExtraMeshes=[];
-  const rw=RUNWAYS[code];
-  if(!rw){runwayLenM=0;window._rwExtras=null;return;}
+  const rw=configureAirportRunways(code);
+  if(!rw){runwayLenM=0;runwayCenterX=runwayCenterZ=0;window._rwExtras=null;return;}
   runwayHdgDeg=rw.hdg; runwayLenM=rw.len; runwayWidM=rw.wid;
-  runwayY=Math.max(sampleTerrain(0,0),0)+0.15;
+  runwayCenterX=rw.cx||0;runwayCenterZ=rw.cz||0;
+  const airport=LOCS[code]||currentLocation,airportLat=airport.lat-runwayCenterZ/111132;
+  const airportLon=airport.lon+runwayCenterX/(111320*Math.cos(airport.lat*Math.PI/180));
+  const cachedElevation=[heightZoom,heightBackupZoom].some(z=>!!hCache.get(`${z}/${Math.floor(lon2tx(airportLon,z))}/${Math.floor(lat2ty(airportLat,z))}`));
+  const groundElevation=cachedElevation?sampleH(airportLat,airportLon):(Number.isFinite(airport.elev)?airport.elev:0);
+  runwayY=Math.max(groundElevation,0)+0.15;
   window._rwExtras=rw.extras||null;
-  window._rwZones=rw.extras?rw.extras.map(r=>({x:r.cx,z:r.cz,ux:r.ux,uz:r.uz,hl:r.len/2+130,hw:r.wid/2+150}))
-    .concat([{x:KS_TERM[0],z:KS_TERM[1],r:560},{x:KS_FIELD[0],z:KS_FIELD[1],r:1000}]):null;
+  const runwayZones=(rw.extras||[]).map(r=>({x:r.cx,z:r.cz,ux:r.ux,uz:r.uz,hl:r.len/2+130,hw:r.wid/2+150}));
+  if(code==='KSFO')runwayZones.push({x:KS_TERM[0],z:KS_TERM[1],r:560},{x:KS_FIELD[0],z:KS_FIELD[1],r:1000});
+  window._rwZones=runwayZones.length?runwayZones:null;
   window._noGen=window._rwZones?((x,z)=>{for(const q of window._rwZones){let d;
     if(q.r!==undefined)d=Math.hypot(x-q.x,z-q.z)-q.r;
     else{const dx=x-q.x,dz=z-q.z,a=dx*q.ux+dz*q.uz,b=dx*q.uz-dz*q.ux;d=Math.max(Math.abs(b)-q.hw-120,Math.abs(a)-q.hl-120);}
     if(d<0)return true;}return false;}):null;
-  const prim=makeRunwaySlab(rw,0,0,0);
+  const prim=makeRunwaySlab(rw,runwayCenterX,runwayCenterZ,0);
   runwayMesh=prim.ground;
   (rw.extras||[]).forEach((r,i)=>{const e=makeRunwaySlab({hdg:r.hdg,len:r.len,wid:r.wid,des:r.des},r.cx,r.cz,i+1);ksExtraMeshes.push(e.ground,e.shoulder);});
 }
@@ -3718,11 +3831,12 @@ function resetAircraft(lat,lon,elev){
     const rw=RUNWAYS[code];
     const h=rw.hdg*Math.PI/180;
     const dirX=Math.sin(h), dirZ=-Math.cos(h);
+    const cx=rw.cx||0,cz=rw.cz||0;
     const surfY=(runwayLenM>0)?runwayY:(sampleTerrain(0,0)||elev);
     const gh=ACFG.gearHeight;
     if(start==='takeoff'){
       const startOffset=-(rw.len/2 - (window._activeModelId==='concorde'?300:120));
-      const px=dirX*startOffset, pz=dirZ*startOffset;
+      const px=cx+dirX*startOffset, pz=cz+dirZ*startOffset;
       plane.pos.set(px,surfY+gh,pz);
       plane.vel.set(0,0,0);
       plane.quat=BABYLON.Quaternion.RotationAxis(BABYLON.Vector3.Up(),Math.PI-h);
@@ -3742,7 +3856,7 @@ function resetAircraft(lat,lon,elev){
     } else if(start==='final'){
       const d=rw.len/2 + 5000;
       const alt=surfY + d*Math.tan(3*Math.PI/180) + 40;
-      plane.pos.set(-dirX*d, alt, -dirZ*d);
+      plane.pos.set(cx-dirX*d, alt, cz-dirZ*d);
       const spd=77;
       plane.vel.set(dirX*spd, -spd*Math.tan(3*Math.PI/180), dirZ*spd);
       const yawQ=BABYLON.Quaternion.RotationAxis(BABYLON.Vector3.Up(),Math.PI-h);
@@ -9190,9 +9304,9 @@ function parkJet(src,id,parent){
 function createRunway(code){
   createRunway_BASE_(code);
   apNodes.forEach(n=>{try{n.dispose();}catch(e){}});apNodes=[];
-  const rw=RUNWAYS[code];if(!rw)return;
+  const rw=configureAirportRunways(code);if(!rw)return;
   const h=rw.hdg*Math.PI/180;
-  const root=new BABYLON.TransformNode('apRoot',scene);root.position.set(0,runwayY,0);root.rotation.y=Math.atan2(Math.sin(h),-Math.cos(h));apNodes.push(root);
+  const root=new BABYLON.TransformNode('apRoot',scene);root.position.set(runwayCenterX,runwayY,runwayCenterZ);root.rotation.y=Math.atan2(Math.sin(h),-Math.cos(h));apNodes.push(root);
   const CUST=!!rw.custom;
   const L=rw.len,W=rw.wid,mat=(c,e,sp)=>{const m=new BABYLON.StandardMaterial('apm'+Math.random(),scene);m.diffuseColor=new BABYLON.Color3(c[0],c[1],c[2]);if(e)m.emissiveColor=new BABYLON.Color3(e[0],e[1],e[2]);m.specularColor=sp?new BABYLON.Color3(.3,.3,.3):BABYLON.Color3.Black();return m;};
   const box=(w,hh,d,x,y,z,m,par)=>{const b=BABYLON.MeshBuilder.CreateBox('apb',{width:w,height:hh,depth:d},scene);b.position.set(x,y+hh/2,z);b.material=m;b.parent=par||root;b.isPickable=false;return b;};
@@ -14012,7 +14126,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
       window.addEventListener('keydown',e=>{if(e.code==='KeyO'&&!/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName||''))manual((q+1)%4);});
       let saved=null;try{if(localStorage.getItem('fs_gfx_manual')==='1')saved=localStorage.getItem('fs_gfx');}catch(e){}
       let auto=saved===null;
-      setQ(saved!==null?+saved:(isTouchDev?0:1),true);
+      setQ(saved!==null?+saved:0,true);
       let acc=0,fr=0,low=0,high=0;
       scene.onAfterRenderObservable.add(()=>{acc+=engine.getDeltaTime();fr++;if(acc<1600)return;
         const fps=fr*1000/acc;acc=0;fr=0;if(!auto)return;
@@ -16521,9 +16635,9 @@ scene.onBeforeRenderObservable.add(()=>{
   const bothOut=()=>{ENG.L.state='SHUTDOWN';ENG.R.state='SHUTDOWN';};
   const atc=t=>{try{speak(t,1.05,{who:'atc'});}catch(e){}};
   const landed=s=>s.touch&&plane.onGround&&plane.speed<3&&!plane.crashed;
-  const onRunway=()=>{const rw=RUNWAYS[currentLocation.code];if(!rw)return false;const h=rw.hdg*Math.PI/180,dx=Math.sin(h),dz=-Math.cos(h);
-    const al=plane.pos.x*dx+plane.pos.z*dz,lat=-plane.pos.x*dz+plane.pos.z*dx;return Math.abs(al)<=rw.len/2+30&&Math.abs(lat)<=rw.wid/2+12;};
-  const fromThreshold=()=>{const rw=RUNWAYS[currentLocation.code];if(!rw)return 0;const h=rw.hdg*Math.PI/180;return plane.pos.x*Math.sin(h)-plane.pos.z*Math.cos(h)+rw.len/2;};
+  const onRunway=()=>{const rw=RUNWAYS[currentLocation.code];if(!rw)return false;const h=rw.hdg*Math.PI/180,dx=Math.sin(h),dz=-Math.cos(h),x=plane.pos.x-(rw.cx||0),z=plane.pos.z-(rw.cz||0);
+    const al=x*dx+z*dz,lat=-x*dz+z*dx;return Math.abs(al)<=rw.len/2+30&&Math.abs(lat)<=rw.wid/2+12;};
+  const fromThreshold=()=>{const rw=RUNWAYS[currentLocation.code];if(!rw)return 0;const h=rw.hdg*Math.PI/180,x=plane.pos.x-(rw.cx||0),z=plane.pos.z-(rw.cz||0);return x*Math.sin(h)-z*Math.cos(h)+rw.len/2;};
   // common goals
   const G={
     landRwy:{label:'Land on the runway and stop',check:s=>landed(s)&&onRunway()},
