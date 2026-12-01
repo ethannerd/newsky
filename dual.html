@@ -4,17 +4,23 @@ If<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#05090f">
-<title>SkyDeck · Primary Flight Display</title>
+<title>SkyDeck · Dual Flight Deck</title>
 <style>
 :root{color-scheme:dark;--bg:#05090f;--panel:#09131e;--edge:#33495b;--cyan:#7bdcf2;--green:#9bff89;--amber:#ffd277;--white:#eef7ff;--muted:#8ea2b4}
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 10%,#112236,#05090f 68%);color:var(--white);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{height:42px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px;background:#09121d;border-bottom:1px solid #26394a;font-size:10px;letter-spacing:1.5px;font-weight:900;color:#9fb7c9}
+header>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header strong{color:var(--cyan)}
 #connection{color:var(--amber);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#displayModes{height:38px;flex:none;display:flex;align-items:center;justify-content:center;gap:7px;padding:4px 10px;background:#07101a;border-bottom:1px solid #26394a}
+#displayModes button{min-width:76px;padding:6px 12px;border:1px solid #33495b;border-radius:6px;background:#0b1722;color:#9fb7c9;font:800 10px ui-monospace,monospace;letter-spacing:1px;cursor:pointer}
+#displayModes button[aria-pressed="true"]{border-color:#41bfd6;background:#0d2b37;color:#b9f4ff;box-shadow:inset 0 0 12px #14607555}
+#displayModes #rangeControl{margin-left:auto;color:#ffd277;border-color:#745d35}
+#displayModes #rangeControl[hidden]{display:none}
 main{flex:1;min-height:0;display:grid;place-items:center;padding:clamp(4px,1.2vw,16px)}
-#frame{width:min(100%,calc((100dvh - 58px)*1.58));height:min(100%,calc((100vw - 12px)/1.58));aspect-ratio:1.58;position:relative;overflow:hidden;border:clamp(5px,1vw,11px) solid #202d39;border-radius:clamp(10px,1.8vw,22px);background:#020609;box-shadow:0 0 0 2px #03070a,0 18px 60px #000d,inset 0 0 0 2px #41515d}
+#frame{width:min(100%,calc((100dvh - 96px)*1.58));height:min(100%,calc((100vw - 12px)/1.58));aspect-ratio:1.58;position:relative;overflow:hidden;border:clamp(5px,1vw,11px) solid #202d39;border-radius:clamp(10px,1.8vw,22px);background:#020609;box-shadow:0 0 0 2px #03070a,0 18px 60px #000d,inset 0 0 0 2px #41515d}
 canvas{width:100%;height:100%;display:block}
 #connectOverlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse,#152c43,#05090f 72%);padding:20px;z-index:3}
 #connectOverlay[hidden]{display:none}
@@ -27,22 +33,30 @@ canvas{width:100%;height:100%;display:block}
 footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;letter-spacing:1px}
 @media(max-aspect-ratio:1/1){
  main{padding:3px}
- #frame{width:min(100%,calc((100dvh - 54px)*.94));height:min(100%,calc((100vw - 8px)/.94));aspect-ratio:.94;border-radius:12px}
+ #frame{width:min(100%,calc((100dvh - 88px)*.94));height:min(100%,calc((100vw - 8px)/.94));aspect-ratio:.94;border-radius:12px}
  header{height:36px;padding:0 8px;font-size:9px;letter-spacing:1px}
+ #displayModes{height:34px;gap:5px;padding:3px 6px}
+ #displayModes button{min-width:62px;padding:6px 8px;font-size:9px}
  footer{height:15px;font-size:7px}
 }
 </style>
 </head>
 <body>
-<header><span>SKYDECK <strong>737</strong> · PRIMARY FLIGHT DISPLAY</span><span id="connection">WAITING FOR FLIGHT DATA</span></header>
+<header><span>SKYDECK <strong>737</strong> · <span id="displayTitle">PRIMARY FLIGHT DISPLAY</span></span><span id="connection">WAITING FOR FLIGHT DATA</span></header>
+<nav id="displayModes" aria-label="Instrument display">
+<button type="button" data-page="PFD" aria-pressed="true">PFD</button>
+<button type="button" data-page="ND" aria-pressed="false">ND</button>
+<button type="button" data-page="EICAS" aria-pressed="false">EICAS</button>
+<button id="rangeControl" type="button" hidden aria-label="Change traffic display range">RANGE 20 NM</button>
+</nav>
 <main>
-<section id="frame" aria-label="Live primary flight display">
+<section id="frame" aria-label="Live dual flight deck display">
 <canvas id="pfd" width="1200" height="760"></canvas>
 <div id="connectOverlay">
 <h1>DUAL FLIGHT DECK</h1>
 <p>Enter the 12-character pairing code shown on the simulator. Both devices connect directly through the global MQTT relay.</p>
 <input id="pairInput" maxlength="12" autocomplete="one-time-code" inputmode="text" aria-label="12-character pairing code">
-<button id="pairButton" type="button">CONNECT PFD</button>
+<button id="pairButton" type="button">CONNECT DISPLAY</button>
 <div id="err" role="status"></div>
 </div>
 </section>
@@ -56,9 +70,13 @@ const canvas=$('pfd'),ctx=canvas.getContext('2d');
 let code=new URLSearchParams(location.search).get('code')||'';
 let lastPlayer=null,lastReceived=0,retryTimer=0,pingTimer=0,retryDelay=1000,brokerIndex=0,ws=null,rxBuf=new Uint8Array(0);
 const MQTT_PREFIX='skydeck737/v1/global/dual/';
+const MP_STATE_PREFIX='skydeck737/v1/global/state/';
 const MQTT_BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const te=new TextEncoder(),td=new TextDecoder();
 const LAND={w:1200,h:760},PORT={w:760,h:810};
+const ND_RANGES=[5,10,20,40,80,160];
+let page='PFD',rangeIndex=2;
+const traffic=new Map();
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function val(v,f){const n=Number(v);return Number.isFinite(n)?n:f;}
 function text(t,x,y,size,color,align,font){ctx.fillStyle=color||'#dce9f3';ctx.font=(font||'700')+' '+size+'px ui-monospace,SFMono-Regular,Menlo,monospace';ctx.textAlign=align||'center';ctx.textBaseline='alphabetic';ctx.fillText(String(t),x,y);}
@@ -112,7 +130,7 @@ function altitudeTape(x,y,w,h,alt){
  text('ALT',x+w/2,y-12,17,'#8fc8df');
  const centre=y+h/2,base=Math.floor(alt/100)*100;
  for(let n=-4;n<=4;n++){
-  const yy=centre+n*43;
+  const yy=centre-n*43;
   line(x+8,yy,x+32,yy,'#b7c7d4',2);
   text(Math.max(0,base+n*100),x+40,yy+6,16,'#e2edf6','left');
  }
@@ -137,7 +155,7 @@ function vsi(x,y,w,h,vs){
 function headingTape(cx,y,w,hdg){
  const left=cx-w/2,right=cx+w/2;
  roundBox(left,y,w,75,8,'#344b5e','#07111c');
- text('MAGNETIC HEADING',left+12,y+18,10,'#89a1b5','left');
+ text('HEADING',left+12,y+18,10,'#89a1b5','left');
  const base=Math.round(hdg/10)*10;
  for(let d=-60;d<=60;d+=5){
   const x=cx+d*(w/130),deg=(base+d+360)%360;
@@ -156,62 +174,181 @@ function statusTile(x,y,w,label,value,color){
  text(label,x+9,y+16,9,'#8299ab','left');
  text(value,x+9,y+37,16,color||'#e6f2fa','left');
 }
-function drawLandscape(p,stale){
- const W=LAND.w,H=LAND.h;canvas.width=W;canvas.height=H;
- ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
- const a=attitude(p),speed=Math.max(0,val(p.spd,0)),alt=Math.max(0,val(p.alt,0));
- const hdg=(val(p.hdg,0)%360+360)%360,vs=val(p.vs,0),throttle=clamp(val(p.throttle,0),0,1);
- roundBox(16,12,1168,52,8,'#2b4154','#08121c');
- text('PFD',32,45,15,'#7bdcf2','left');text(String(p.callsign||'PILOT'),90,45,15,'#eaf5fc','left');
- text(String(p.modelId||'AIRCRAFT').toUpperCase(),600,44,13,'#8fa7ba');
- text(stale?'DATA STALE':'LIVE DATA',1160,45,12,stale?'#ffd277':'#9bff89','right');
- // attitude frame
- roundBox(312,104,576,488,10,'#657b8d','#02070b');
- drawHorizon(600,348,550,450,a.roll,a.pitch);
- text('ROLL '+Math.round(a.roll)+'°',600,126,12,'#dbe9f2');
- text('PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',600,574,12,'#dbe9f2');
- // tapes
- speedTape(23,132,240,420,speed);
- altitudeTape(937,132,240,420,alt);
- // vertical speed at far right/bottom
- vsi(1090,580,85,112,vs);
- headingTape(600,600,700,hdg);
- // configuration strip sits below the heading tape
- statusTile(26,682,210,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
- statusTile(252,682,180,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
- statusTile(448,682,190,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
- statusTile(654,682,180,'V/S',(vs>0?'+':'')+Math.round(vs)+' FPM','#9bff89');
- text(p.crashed?'SIM CRASH STATE':'SIMULATED FLIGHT DATA',600,746,10,p.crashed?'#ff8e8e':'#506679');
- if(p.crashed){roundBox(430,278,340,70,8,'#ff7070','#380d12');text('CRASHED',600,324,27,'#ffb0b0');}
+function flightData(p){
+ return {
+  attitude:attitude(p),
+  speed:Math.max(0,val(p.spd,0)*1.94384),
+  altitude:val(p.alt,0)*3.28084,
+  heading:(val(p.hdg,0)%360+360)%360,
+  verticalSpeed:val(p.vs,0)*196.85,
+  throttle:clamp(val(p.throttle,0),0,1)
+ };
 }
-function drawPortrait(p,stale){
- const W=PORT.w,H=PORT.h;canvas.width=W;canvas.height=H;
+function fmaText(p){
+ const ap=p.autopilot||{};
+ const lateral=ap.approach?'APP':ap.lnav?'LNAV':ap.heading?'HDG '+Math.round(val(ap.headingDeg,0)):ap.master?'ROLL':'—';
+ const vertical=ap.approach?'G/S':ap.vertical?'VS '+Math.round(val(ap.verticalRateFpm,0)):ap.altitude?'ALT '+Math.round(val(ap.altitudeFt,0)):'PITCH';
+ return [ap.athr?'A/THR '+Math.round(val(ap.speedKt,0)):'—',lateral,vertical];
+}
+function drawPfd(p,stale,portrait){
+ const W=portrait?PORT.w:LAND.w,H=portrait?PORT.h:LAND.h;
+ canvas.width=W;canvas.height=H;
  ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
- const a=attitude(p),speed=Math.max(0,val(p.spd,0)),alt=Math.max(0,val(p.alt,0));
- const hdg=(val(p.hdg,0)%360+360)%360,vs=val(p.vs,0),throttle=clamp(val(p.throttle,0),0,1);
- roundBox(8,8,744,50,8,'#2b4154','#08121c');
- text('SKYDECK · '+String(p.callsign||'PILOT'),22,41,13,'#7bdcf2','left');
- text(stale?'STALE':'LIVE',735,41,11,stale?'#ffd277':'#9bff89','right');
- statusTile(12,72,235,'IAS',Math.round(speed)+' KTS','#9bff89');
- statusTile(263,72,234,'ALT',Math.round(alt).toLocaleString()+' FT','#9bff89');
- statusTile(513,72,235,'HDG',String(Math.round(hdg)).padStart(3,'0')+'°','#ffd277');
- statusTile(12,130,235,'GEAR',val(p.gearPos,0)>0.5?'DOWN':'UP',val(p.gearPos,0)>0.5?'#9bff89':'#ffd277');
- statusTile(263,130,234,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
- statusTile(513,130,235,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
- roundBox(38,190,684,370,10,'#657b8d','#02070b');
- drawHorizon(380,375,650,330,a.roll,a.pitch);
- text('ROLL '+Math.round(a.roll)+'°   PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',380,211,12,'#dbe9f2');
- speedTape(12,580,230,130,speed);
- altitudeTape(518,580,230,130,alt);
- vsi(285,580,190,130,vs);
- headingTape(380,736,700,hdg);
- if(p.crashed){roundBox(224,330,312,66,8,'#ff7070','#380d12');text('CRASHED',380,373,25,'#ffb0b0');}
+ const d=flightData(p),a=d.attitude,hdg=d.heading,vs=d.verticalSpeed,throttle=d.throttle;
+ const gear=val(p.gearPos,0)>.95?'DOWN':val(p.gearPos,0)<.05?'UP':'TRANSIT';
+ const gearColor=gear==='DOWN'?'#9bff89':gear==='UP'?'#ffd277':'#ff9b55';
+ if(!portrait){
+  roundBox(16,10,1168,48,8,'#2b4154','#08121c');
+  text('PFD',32,41,14,'#7bdcf2','left');text(String(p.callsign||'PILOT'),82,41,13,'#eaf5fc','left');
+  text(String(p.modelId||'AIRCRAFT').toUpperCase(),600,40,12,'#8fa7ba');
+  text(stale?'DATA STALE':p.onGround?'GROUND':'AIRBORNE',1164,40,11,stale?'#ffd277':'#9bff89','right');
+  roundBox(320,66,560,28,5,'#2b4154','#070c12');
+  fmaText(p).forEach((label,i)=>text(label,410+i*180,85,12,p.autopilot&&p.autopilot.master?'#9bff89':'#91a1af'));
+  roundBox(312,104,576,432,10,'#657b8d','#02070b');
+  drawHorizon(600,320,550,390,a.roll,a.pitch);
+  text('ROLL '+Math.round(a.roll)+'°',600,122,11,'#dbe9f2');
+  text('PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',600,518,11,'#dbe9f2');
+  speedTape(23,130,240,360,d.speed);
+  altitudeTape(937,130,240,360,d.altitude);
+  headingTape(600,548,700,hdg);
+  vsi(1090,578,85,90,vs);
+  statusTile(26,642,210,'GEAR',gear,gearColor);
+  statusTile(252,642,180,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
+  statusTile(448,642,190,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
+  statusTile(654,642,180,'V/S',(vs>0?'+':'')+Math.round(vs)+' FPM',vs< -1500?'#ffd277':'#9bff89');
+  statusTile(850,642,324,'AUTOPILOT',p.autopilot&&p.autopilot.master?'CMD':'OFF',p.autopilot&&p.autopilot.master?'#9bff89':'#8ea2b4');
+  text(p.crashed?'SIM CRASH STATE':'SIMULATED FLIGHT DATA · SI TELEMETRY CONVERTED',600,744,9,p.crashed?'#ff8e8e':'#506679');
+  if(p.crashed){roundBox(430,278,340,70,8,'#ff7070','#380d12');text('CRASHED',600,324,27,'#ffb0b0');}
+  return;
+ }
+ roundBox(8,8,744,46,8,'#2b4154','#08121c');
+ text('SKYDECK · '+String(p.callsign||'PILOT'),22,38,12,'#7bdcf2','left');
+ text(stale?'STALE':p.onGround?'GROUND':'AIRBORNE',735,38,10,stale?'#ffd277':'#9bff89','right');
+ statusTile(12,64,235,'IAS',Math.round(d.speed)+' KTS','#9bff89');
+ statusTile(263,64,234,'ALT',Math.round(d.altitude).toLocaleString()+' FT','#9bff89');
+ statusTile(513,64,235,'HDG',String(Math.round(hdg)).padStart(3,'0')+'°','#ffd277');
+ roundBox(38,122,684,372,10,'#657b8d','#02070b');
+ roundBox(195,130,370,26,5,'#2b4154','#070c12');
+ fmaText(p).forEach((label,i)=>text(label,255+i*125,148,10,p.autopilot&&p.autopilot.master?'#9bff89':'#91a1af'));
+ drawHorizon(380,315,650,318,a.roll,a.pitch);
+ text('ROLL '+Math.round(a.roll)+'°   PITCH '+(a.pitch>0?'+':'')+Math.round(a.pitch)+'°',380,478,11,'#dbe9f2');
+ statusTile(12,510,235,'VERT SPEED',(vs>0?'+':'')+Math.round(vs)+' FPM',vs< -1500?'#ffd277':'#9bff89');
+ statusTile(263,510,234,'GEAR',gear,gearColor);
+ statusTile(513,510,235,'FLAPS',String(Math.round(val(p.flaps,0))),'#eaf5fc');
+ headingTape(380,582,700,hdg);
+ statusTile(12,674,235,'THROTTLE',Math.round(throttle*100)+'%','#9bff89');
+ statusTile(263,674,234,'AUTOPILOT',p.autopilot&&p.autopilot.master?'CMD':'OFF',p.autopilot&&p.autopilot.master?'#9bff89':'#8ea2b4');
+ statusTile(513,674,235,'ENGINE DATA',Array.isArray(p.engines)?'LIVE':'N/A',Array.isArray(p.engines)?'#9bff89':'#ffd277');
+ if(p.crashed){roundBox(224,290,312,66,8,'#ff7070','#380d12');text('CRASHED',380,333,25,'#ffb0b0');}
+}
+function drawTraffic(p,portrait){
+ const W=portrait?PORT.w:LAND.w,H=portrait?PORT.h:LAND.h;
+ canvas.width=W;canvas.height=H;ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
+ const heading=(val(p.hdg,0)%360+360)%360,range=ND_RANGES[rangeIndex],cx=W/2,cy=H*.53,r=Math.min(W*.39,H*.39);
+ roundBox(16,12,W-32,54,8,'#2b4154','#08121c');
+ text('TRAFFIC RADAR · HEADING UP',32,36,13,'#7bdcf2','left');
+ text(range+' NM RANGE',W-32,36,12,'#ffd277','right');
+ text('NETWORK TRAFFIC · SIMULATED DISPLAY',W/2,56,9,'#8fa7ba');
+ ctx.save();ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.clip();
+ ctx.fillStyle='#041019';ctx.fillRect(cx-r,cy-r,r*2,r*2);
+ ctx.strokeStyle='#28505b';ctx.lineWidth=1.5;
+ [1,2/3,1/3].forEach((scale,i)=>{
+  ctx.beginPath();ctx.arc(cx,cy,r*scale,0,Math.PI*2);ctx.stroke();
+  text(Math.round(range*scale)+' NM',cx+5,cy-r*scale+14,9,'#76909b','left');
+ });
+ for(let deg=0;deg<360;deg+=30){
+  const a=(deg-heading)*Math.PI/180,outer=r*.98,inner=r*(deg%90===0?.91:.95);
+  line(cx+Math.sin(a)*inner,cy-Math.cos(a)*inner,cx+Math.sin(a)*outer,cy-Math.cos(a)*outer,deg%90===0?'#70a4ad':'#34515a',deg%90===0?2:1);
+ }
+ ctx.restore();
+ [['N',0],['E',90],['S',180],['W',270]].forEach(function(point){
+  const a=(point[1]-heading)*Math.PI/180;
+  text(point[0],cx+Math.sin(a)*(r+13),cy-Math.cos(a)*(r+13),10,'#9bff89');
+ });
+ text('OWN '+String(Math.round(heading)).padStart(3,'0')+'°',cx,cy+8,11,'#ffd277');
+ // Aircraft are read from the simulator's multiplayer state feed; expired tracks are omitted.
+ const now=Date.now(),ownLat=val(p.lat,NaN),ownLon=val(p.lon,NaN),ownAlt=val(p.alt,0);
+ let count=0,nearest=Infinity,nearText='NO NETWORK TRAFFIC',nearWarning=false;
+ if(Number.isFinite(ownLat)&&Number.isFinite(ownLon)){
+  for(const [id,target] of traffic){
+   if(now-target.seenAt>15000){traffic.delete(id);continue;}
+   if(id===String(p.id)||target.callsign===p.callsign)continue;
+   const lat=val(target.lat,NaN),lon=val(target.lon,NaN);
+   if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
+   const dLat=(lat-ownLat)*111320,dLon=((lon-ownLon+540)%360-180)*111320*Math.cos(ownLat*Math.PI/180);
+   const distance=Math.hypot(dLat,dLon),rangeM=range*1852;
+   if(distance>rangeM)continue;
+   count++;
+   const bearing=Math.atan2(dLon,dLat),relative=bearing-heading*Math.PI/180,distPx=distance/rangeM*r;
+   const x=cx+Math.sin(relative)*distPx,y=cy-Math.cos(relative)*distPx,relAlt=(val(target.alt,0)-ownAlt)*3.28084;
+   const absAlt=Math.abs(relAlt);
+   if(distance<nearest){nearest=distance;nearText=(target.callsign||'TRAFFIC')+' · '+(distance/1852).toFixed(1)+' NM · '+(relAlt>=0?'+':'')+Math.round(relAlt/100)*100+' FT';nearWarning=distance<1852&&absAlt<1000;}
+   const color=distance<1852&&absAlt<1000?'#ff6868':distance<3*1852&&absAlt<1200?'#ffd277':'#67e8ff';
+   ctx.save();ctx.translate(x,y);ctx.rotate((val(target.hdg,0)-heading)*Math.PI/180);
+   ctx.fillStyle=color;ctx.strokeStyle='#041019';ctx.lineWidth=2;
+   ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(8,9);ctx.lineTo(0,5);ctx.lineTo(-8,9);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
+   text(String(target.callsign||'AC').slice(0,10),x+12,y-4,10,color,'left');
+   text((relAlt>=0?'+':'')+Math.round(relAlt/100)*100,x+12,y+9,9,'#c4d2da','left');
+  }
+ }
+ ctx.strokeStyle='#ffd64d';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,cy-14);ctx.lineTo(cx-10,cy+12);ctx.lineTo(cx,cy+6);ctx.lineTo(cx+10,cy+12);ctx.closePath();ctx.stroke();
+ roundBox(26,H-84,W-52,48,7,nearWarning?'#9b3838':'#2b4052',nearWarning?'#250d10':'#08121c');
+ text(nearWarning?'PROXIMITY · CHECK TRAFFIC':count+' TARGET'+(count===1?'':'S')+' IN RANGE',W/2,H-63,12,nearWarning?'#ff9b9b':'#9bff89');
+ text(nearText,W/2,H-46,10,'#d5e4ec');
+}
+function drawEicas(p,portrait,stale){
+ const W=portrait?PORT.w:LAND.w,H=portrait?PORT.h:LAND.h;
+ canvas.width=W;canvas.height=H;ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
+ const engines=Array.isArray(p.engines)?p.engines.slice(0,2):[];
+ roundBox(16,12,W-32,54,8,'#2b4154','#08121c');
+ text('ENGINE / SYSTEMS',32,43,14,'#7bdcf2','left');
+ text(stale?'DATA STALE':p.crashed?'CRASHED':p.apu?'APU RUN':'APU OFF',W-32,43,11,stale?'#ffd277':p.crashed?'#ff8e8e':p.apu?'#9bff89':'#8ea2b4','right');
+ const left=portrait?18:40,top=portrait?92:100,gap=portrait?14:28,colW=(W-left*2-gap)/2,colH=portrait?330:410;
+ engines.forEach((engine,i)=>{
+  const x=left+i*(colW+gap);
+  roundBox(x,top,colW,colH,8,'#34495a','#071019');
+  text('ENGINE '+(i+1),x+14,top+28,12,'#7bdcf2','left');
+  text(String(engine.state||'UNKNOWN'),x+colW-14,top+28,10,engine.state==='RUNNING'?'#9bff89':'#ffd277','right');
+  const rows=[
+   {label:'N1',value:val(engine.n1,0),max:110,caution:90,unit:'%'},
+   {label:'N2',value:val(engine.n2,0),max:100,caution:95,unit:'%'},
+   {label:'EGT',value:val(engine.egt,0),max:900,caution:750,unit:'°C'},
+   {label:'FUEL FLOW',value:val(engine.ff,0),max:Math.max(1,val(engine.ff,1)*1.5),caution:Infinity,unit:'KG/H'}
+  ];
+  rows.forEach((row,j)=>{
+   const y=top+76+j*(portrait?60:76),color=row.value>=row.caution?'#ffd277':'#9bff89';
+   text(row.label,x+14,y,10,'#a4b7c5','left');
+   text(Math.round(row.value*10)/10+' '+row.unit,x+colW-14,y,12,color,'right');
+   if(j<3){
+    const bx=x+14,by=y+13,bw=colW-28,bh=9;
+    ctx.fillStyle='#172630';ctx.fillRect(bx,by,bw,bh);ctx.fillStyle=color;ctx.fillRect(bx,by,bw*clamp(row.value/row.max,0,1),bh);
+    ctx.strokeStyle='#405767';ctx.lineWidth=1;ctx.strokeRect(bx,by,bw,bh);
+   }
+  });
+ });
+ if(engines.length<2){
+  text('ENGINE TELEMETRY UNAVAILABLE',W/2,H*.48,12,'#ffd277');
+ }
+ const fuel=p.fuelKg!==null&&p.fuelKg!==undefined&&Number.isFinite(Number(p.fuelKg))?Math.max(0,Number(p.fuelKg)):null;
+ const sy=portrait?H-112:H-142;
+ roundBox(24,sy,W-48,portrait?82:108,8,'#34495a','#071019');
+ text('FUEL',42,sy+25,10,'#7bdcf2','left');
+ text(fuel===null?'DATA N/A':fuel.toLocaleString(undefined,{maximumFractionDigits:0})+' KG',W-42,sy+28,18,fuel!==null&&fuel<1500?'#ffd277':'#eaf5fc','right');
+ text('GEAR',42,sy+56,10,'#8fa7ba','left');
+ const gear=val(p.gearPos,0)>.95?'DOWN':val(p.gearPos,0)<.05?'UP':'TRANSIT';
+ text(gear,W*.25,sy+56,11,gear==='TRANSIT'?'#ffd277':'#9bff89','left');
+ text('FLAPS '+Math.round(val(p.flaps,0)),W*.45,sy+56,10,'#eaf5fc','left');
+ text(p.onGround?'ON GROUND':'AIRBORNE',W*.95,sy+56,10,p.onGround?'#9bff89':'#8fa7ba','right');
+ text(p.crashed?'SIM CRASH STATE':'SIMULATED ENGINE DATA',W/2,H-13,9,p.crashed?'#ff8e8e':'#506679');
 }
 function draw(p){
- const portrait=window.innerHeight>window.innerWidth;
- const telemetryAt=val(p.updatedAt,lastReceived);
- const stale=Date.now()-telemetryAt>5000;
- if(portrait)drawPortrait(p,stale);else drawLandscape(p,stale);
+ const portrait=window.innerHeight>window.innerWidth,stale=Date.now()-lastReceived>5000;
+ $('rangeControl').hidden=page!=='ND';
+ $('displayTitle').textContent=page==='PFD'?'PRIMARY FLIGHT DISPLAY':page==='ND'?'NAVIGATION · TRAFFIC':'ENGINE / SYSTEMS';
+ document.querySelectorAll('#displayModes [data-page]').forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.page===page));});
+ if(page==='PFD')drawPfd(p,stale,portrait);
+ else if(page==='ND')drawTraffic(p,portrait);
+ else drawEicas(p,portrait,stale);
 }
 function showConnect(message){
  $('connectOverlay').hidden=false;
@@ -266,6 +403,13 @@ function showLatest(){
  $('connection').style.color=fresh?'#9bff89':'#ffd277';
  draw(lastPlayer);
 }
+function storeTraffic(player){
+ const id=String(player.id||player.callsign||'');
+ if(!id||!Number.isFinite(Number(player.lat))||!Number.isFinite(Number(player.lon)))return;
+ traffic.set(id,Object.assign({},player,{seenAt:Date.now()}));
+ for(const [key,target] of traffic)if(Date.now()-target.seenAt>15000)traffic.delete(key);
+ while(traffic.size>100)traffic.delete(traffic.keys().next().value);
+}
 function scheduleReconnect(){
  if(retryTimer||!code)return;
  $('connection').textContent='RECONNECTING TO GLOBAL RELAY';
@@ -295,18 +439,23 @@ function connectRelay(){
    if(packet.type===2){
     if(packet.payload.length<2||packet.payload[1]!==0){socket.close();return;}
     retryDelay=1000;
-    try{socket.send(mqttSubscribePacket(MQTT_PREFIX+code));}
+    try{
+     socket.send(mqttSubscribePacket(MQTT_PREFIX+code));
+     socket.send(mqttSubscribePacket(MP_STATE_PREFIX+'+'));
+    }
     catch(_){socket.close();}
    }else if(packet.type===9){
     $('connection').textContent='WAITING FOR FLIGHT DATA';
     $('connection').style.color='#ffd277';
-   }else if(packet.type===3&&packet.topic===MQTT_PREFIX+code&&packet.text){
+   }else if(packet.type===3&&packet.text&&(packet.topic===MQTT_PREFIX+code||packet.topic.indexOf(MP_STATE_PREFIX)===0)){
     try{
      const player=JSON.parse(packet.text);
      if(!player||typeof player!=='object'||Array.isArray(player))return;
-     lastPlayer=player;lastReceived=Date.now();
-     $('connectOverlay').hidden=true;
-     showLatest();
+     if(packet.topic===MQTT_PREFIX+code){
+      lastPlayer=player;lastReceived=Date.now();
+      $('connectOverlay').hidden=true;
+      showLatest();
+     }else storeTraffic(player);
     }catch(_){}
    }
   });
@@ -335,6 +484,17 @@ $('pairButton').addEventListener('click',function(){
  $('err').textContent='Connecting to global relay…';$('connection').textContent='CONNECTING TO GLOBAL RELAY';
  if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}
  connectRelay();
+});
+$('displayModes').addEventListener('click',function(event){
+ const button=event.target.closest('[data-page]');
+ if(!button)return;
+ page=button.dataset.page;
+ if(lastPlayer)draw(lastPlayer);
+});
+$('rangeControl').addEventListener('click',function(){
+ rangeIndex=(rangeIndex+1)%ND_RANGES.length;
+ this.textContent='RANGE '+ND_RANGES[rangeIndex]+' NM';
+ if(lastPlayer)draw(lastPlayer);
 });
 $('pairInput').addEventListener('keydown',function(event){if(event.key==='Enter')$('pairButton').click();});
 $('pairInput').addEventListener('input',function(){this.value=this.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,12);});

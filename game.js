@@ -15355,6 +15355,31 @@ void main(){
       gearPos:plane.gearPos!=null?plane.gearPos:1,
       flaps:plane.flaps||0,
       throttle:plane.throttle||0,
+      onGround:!!plane.onGround,
+      fuelKg:Number.isFinite(DV.fuel)?DV.fuel:null,
+      apu:!!ENG.apu.running,
+      autopilot:{
+        master:!!AP.master,
+        athr:!!AP.athr,
+        approach:!!AP.appr,
+        lnav:!!AP.lnav,
+        heading:!!AP.hdgMode,
+        vertical:!!AP.vsMode,
+        altitude:!!AP.altMode,
+        speedKt:Number.isFinite(AP.spdTarget)?AP.spdTarget:0,
+        headingDeg:Number.isFinite(AP.hdgTarget)?AP.hdgTarget:0,
+        altitudeFt:Number.isFinite(AP.altTarget)?AP.altTarget:0,
+        verticalRateFpm:Number.isFinite(AP.vsTarget)?AP.vsTarget:0
+      },
+      engines:[ENG.L,ENG.R].map(function(engine){
+        return {
+          state:String(engine.state||'UNKNOWN'),
+          n1:Number.isFinite(engine.n1)?engine.n1:0,
+          n2:Number.isFinite(engine.n2)?engine.n2:0,
+          egt:Number.isFinite(engine.egt)?engine.egt:0,
+          ff:Number.isFinite(engine.ff)?engine.ff:0
+        };
+      }),
       crashed:!!plane.crashed,
       flying:!!window._userStarted
     };

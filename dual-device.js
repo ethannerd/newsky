@@ -39,7 +39,7 @@
       pairUrl = new URL('dual.html?code=' + code, window.location.href).href;
       $('dualPairCode').textContent = code;
       $('dualPairLink').href = pairUrl;
-      $('dualPairLink').textContent = 'Open dedicated PFD display ↗';
+      $('dualPairLink').textContent = 'Open instrument display ↗';
       result.hidden = false;
       status.textContent = 'Pairing code active for 2 hours. Keep this simulator running and online.';
     } catch (error) {
