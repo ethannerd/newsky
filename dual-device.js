@@ -4,29 +4,14 @@
   const modal = $('dualFlightDeckModal');
   const openBtn = $('dualFlightDeckBtn');
   if (!modal || !openBtn) return;
-  const callsign = $('dualCallsign');
   const status = $('dualPairStatus');
   const result = $('dualPairResult');
   const createBtn = $('dualCreateBtn');
   let pairUrl = '';
 
-  async function readJson(response) {
-    const body = await response.text();
-    let data;
-    try {
-      data = body ? JSON.parse(body) : {};
-    } catch (_) {
-      throw new Error('The pairing API returned a non-JSON response (HTTP ' + response.status + '). Refresh the simulator and try again.');
-    }
-    if (!response.ok) throw new Error(data.error || 'Pairing request failed (HTTP ' + response.status + ').');
-    return data;
-  }
-
   function open() {
-    const source = $('mpHomeCallsign') || $('radioMyCallInp');
-    if (source && source.value && !callsign.value) callsign.value = source.value.trim().toUpperCase();
     modal.hidden = false;
-    callsign.focus();
+    createBtn.focus();
   }
   function close() { modal.hidden = true; }
   openBtn.addEventListener('click', open);
@@ -34,26 +19,29 @@
   modal.addEventListener('click', (event) => { if (event.target === modal) close(); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !modal.hidden) close(); });
 
-  createBtn.addEventListener('click', async () => {
-    const pilot = callsign.value.trim().toUpperCase();
-    if (!pilot) { status.textContent = 'Enter your exact multiplayer callsign.'; callsign.focus(); return; }
+  createBtn.addEventListener('click', () => {
+    if (!window.crypto || !window.crypto.getRandomValues) {
+      status.textContent = 'Secure random code generation is unavailable in this browser.';
+      return;
+    }
+    if (!window.SkyMP || !window.SkyMP.startDualPfd) {
+      status.textContent = 'The simulator relay is not ready. Refresh and try again.';
+      return;
+    }
     createBtn.disabled = true;
     result.hidden = true;
-    status.textContent = 'Creating a secure pairing code…';
+    status.textContent = 'Starting the global relay and generating a pairing code…';
     try {
-      const response = await fetch('/api/dual/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ callsign: pilot }),
-        cache: 'no-store'
-      });
-      const data = await readJson(response);
-      pairUrl = new URL(data.url, window.location.href).href;
-      $('dualPairCode').textContent = data.code;
+      const bytes = new Uint8Array(6);
+      window.crypto.getRandomValues(bytes);
+      const code = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
+      window.SkyMP.startDualPfd(code);
+      pairUrl = new URL('dual.html?code=' + code, window.location.href).href;
+      $('dualPairCode').textContent = code;
       $('dualPairLink').href = pairUrl;
       $('dualPairLink').textContent = 'Open dedicated PFD display ↗';
       result.hidden = false;
-      status.textContent = 'Paired to ' + pilot + '. Leave this simulator running.';
+      status.textContent = 'Pairing code active for 2 hours. Keep this simulator running and online.';
     } catch (error) {
       status.textContent = error.message || 'Pairing failed. Try again.';
     } finally {

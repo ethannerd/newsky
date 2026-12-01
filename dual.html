@@ -40,7 +40,7 @@ footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;
 <canvas id="pfd" width="1200" height="760"></canvas>
 <div id="connectOverlay">
 <h1>DUAL FLIGHT DECK</h1>
-<p>Enter the 12-character pairing code shown on the simulator to connect this device as its live primary flight display.</p>
+<p>Enter the 12-character pairing code shown on the simulator. Both devices connect directly through the global MQTT relay.</p>
 <input id="pairInput" maxlength="12" autocomplete="one-time-code" inputmode="text" aria-label="12-character pairing code">
 <button id="pairButton" type="button">CONNECT PFD</button>
 <div id="err" role="status"></div>
@@ -54,7 +54,10 @@ footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;
 const $=function(id){return document.getElementById(id);};
 const canvas=$('pfd'),ctx=canvas.getContext('2d');
 let code=new URLSearchParams(location.search).get('code')||'';
-let lastPlayer=null,lastReceived=0,failures=0,requestActive=false,retryTimer=0;
+let lastPlayer=null,lastReceived=0,retryTimer=0,pingTimer=0,retryDelay=1000,brokerIndex=0,ws=null,rxBuf=new Uint8Array(0);
+const MQTT_PREFIX='skydeck737/v1/global/dual/';
+const MQTT_BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const te=new TextEncoder(),td=new TextDecoder();
 const LAND={w:1200,h:760},PORT={w:760,h:810};
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function val(v,f){const n=Number(v);return Number.isFinite(n)?n:f;}
@@ -214,37 +217,112 @@ function showConnect(message){
  $('connectOverlay').hidden=false;
  $('err').textContent=message||'';
 }
-async function readJson(response){
- const body=await response.text();
- let data;
- try{data=body?JSON.parse(body):{};}
- catch(_){throw new Error('The pairing API returned a non-JSON response (HTTP '+response.status+'). Check that the simulator and second device are using the same current site.');}
- if(!response.ok)throw new Error(data.error||'Connection unavailable (HTTP '+response.status+').');
- return data;
+function mqttString(value){
+ const bytes=te.encode(value),out=new Uint8Array(bytes.length+2);
+ out[0]=(bytes.length>>8)&255;out[1]=bytes.length&255;out.set(bytes,2);return out;
 }
-async function poll(){
- if(!code||requestActive)return;
- requestActive=true;
- try{
-  const response=await fetch('/api/dual/sessions/'+encodeURIComponent(code)+'/state',{cache:'no-store'});
-  const data=await readJson(response);
-  lastPlayer=data.player;lastReceived=Date.now();failures=0;
-  const telemetryFresh=Date.now()-val(lastPlayer.updatedAt,lastReceived)<=5000;
-  $('connection').textContent=(telemetryFresh?'● LIVE · ':'● STALE · ')+String(lastPlayer.callsign||'PILOT');
-  $('connection').style.color=telemetryFresh?'#9bff89':'#ffd277';
-  $('connectOverlay').hidden=true;
-  draw(lastPlayer);
- }catch(error){
-  failures++;
-  $('connection').textContent=failures>2?'RECONNECTING':'WAITING FOR DATA';
-  $('connection').style.color='#ffd277';
-  if(failures>4){showConnect(error.message||'Connection lost. Check the simulator and pairing code.');}
-  if(lastPlayer)draw(lastPlayer);
-  else if(failures>2)showConnect(error.message||'Could not connect to the simulator.');
- }finally{
-  requestActive=false;
-  retryTimer=window.setTimeout(poll,500);
+function mqttPacket(header,parts){
+ let length=0;for(const part of parts)length+=part.length;
+ const rem=[];let n=length;
+ do{let digit=n%128;n=Math.floor(n/128);if(n>0)digit|=128;rem.push(digit);}while(n>0);
+ const out=new Uint8Array(1+rem.length+length);out[0]=header;out.set(rem,1);
+ let offset=1+rem.length;for(const part of parts){out.set(part,offset);offset+=part.length;}
+ return out;
+}
+function mqttConnectPacket(clientId){
+ const protocol=mqttString('MQTT'),header=new Uint8Array(protocol.length+4);
+ header.set(protocol);header[protocol.length]=4;header[protocol.length+1]=2;header[protocol.length+2]=0;header[protocol.length+3]=45;
+ return mqttPacket(0x10,[header,mqttString(clientId)]);
+}
+function mqttSubscribePacket(topic){
+ const id=(Math.floor(Math.random()*65535)+1),packetId=new Uint8Array([id>>8,id&255]);
+ return mqttPacket(0x82,[packetId,mqttString(topic),new Uint8Array([0])]);
+}
+function decodePackets(buffer){
+ const packets=[];let offset=0;
+ while(offset+2<=buffer.length){
+  const header=buffer[offset];let multiplier=1,remaining=0,pos=offset+1,digit;
+  do{
+   if(pos>=buffer.length)return {packets:packets,rest:buffer.slice(offset)};
+   digit=buffer[pos++];remaining+=(digit&127)*multiplier;multiplier*=128;
+  }while(digit&128);
+  const end=pos+remaining;if(end>buffer.length)return {packets:packets,rest:buffer.slice(offset)};
+  const type=header>>4,payload=buffer.slice(pos,end),packet={type:type,payload:payload};
+  if(type===3&&payload.length>=2){
+   const topicLength=(payload[0]<<8)|payload[1],topicEnd=2+topicLength;
+   if(topicEnd<=payload.length){
+    packet.topic=td.decode(payload.slice(2,topicEnd));
+    packet.text=td.decode(payload.slice(topicEnd));
+   }
+  }
+  packets.push(packet);offset=end;
  }
+ return {packets:packets,rest:buffer.slice(offset)};
+}
+function showLatest(){
+ if(!lastPlayer)return;
+ const fresh=Date.now()-lastReceived<=5000;
+ $('connection').textContent=(fresh?'● LIVE · ':'● STALE · ')+String(lastPlayer.callsign||'PILOT');
+ $('connection').style.color=fresh?'#9bff89':'#ffd277';
+ draw(lastPlayer);
+}
+function scheduleReconnect(){
+ if(retryTimer||!code)return;
+ $('connection').textContent='RECONNECTING TO GLOBAL RELAY';
+ $('connection').style.color='#ffd277';
+ retryTimer=window.setTimeout(function(){retryTimer=0;connectRelay();},retryDelay);
+ retryDelay=Math.min(10000,retryDelay*1.5);
+}
+function connectRelay(){
+ if(!code||ws)return;
+ const clientId='D'+Math.random().toString(36).slice(2,12);
+ let socket;
+ try{socket=new WebSocket(MQTT_BROKERS[brokerIndex%MQTT_BROKERS.length],'mqtt');}
+ catch(_){brokerIndex++;scheduleReconnect();return;}
+ ws=socket;rxBuf=new Uint8Array(0);
+ socket.binaryType='arraybuffer';
+ socket.addEventListener('open',function(){
+  if(ws!==socket)return;
+  try{socket.send(mqttConnectPacket(clientId));}
+  catch(_){socket.close();}
+ });
+ socket.addEventListener('message',function(event){
+  if(ws!==socket||!(event.data instanceof ArrayBuffer))return;
+  const chunk=new Uint8Array(event.data),merged=new Uint8Array(rxBuf.length+chunk.length);
+  merged.set(rxBuf);merged.set(chunk,rxBuf.length);
+  const decoded=decodePackets(merged);rxBuf=decoded.rest;
+  decoded.packets.forEach(function(packet){
+   if(packet.type===2){
+    if(packet.payload.length<2||packet.payload[1]!==0){socket.close();return;}
+    retryDelay=1000;
+    try{socket.send(mqttSubscribePacket(MQTT_PREFIX+code));}
+    catch(_){socket.close();}
+   }else if(packet.type===9){
+    $('connection').textContent='WAITING FOR FLIGHT DATA';
+    $('connection').style.color='#ffd277';
+   }else if(packet.type===3&&packet.topic===MQTT_PREFIX+code&&packet.text){
+    try{
+     const player=JSON.parse(packet.text);
+     if(!player||typeof player!=='object'||Array.isArray(player))return;
+     lastPlayer=player;lastReceived=Date.now();
+     $('connectOverlay').hidden=true;
+     showLatest();
+    }catch(_){}
+   }
+  });
+ });
+ socket.addEventListener('close',function(){
+  if(ws!==socket)return;
+  ws=null;brokerIndex++;
+  if(pingTimer){clearInterval(pingTimer);pingTimer=0;}
+  scheduleReconnect();
+ });
+ socket.addEventListener('error',function(){try{socket.close();}catch(_){}});
+ if(pingTimer)clearInterval(pingTimer);
+ pingTimer=window.setInterval(function(){
+  if(ws!==socket||socket.readyState!==WebSocket.OPEN)return;
+  try{socket.send(new Uint8Array([0xC0,0x00]));}catch(_){socket.close();}
+ },20000);
 }
 $('pairButton').addEventListener('click',function(){
  const entered=$('pairInput').value.trim().toUpperCase();
@@ -252,14 +330,18 @@ $('pairButton').addEventListener('click',function(){
   $('err').textContent='Pairing code must contain exactly 12 letters A–F or digits 0–9.';
   return;
  }
+ if(entered!==code&&ws){const oldSocket=ws;ws=null;oldSocket.close();}
  code=entered;history.replaceState(null,'','?code='+code);
- $('err').textContent='Connecting to simulator…';poll();
+ $('err').textContent='Connecting to global relay…';$('connection').textContent='CONNECTING TO GLOBAL RELAY';
+ if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}
+ connectRelay();
 });
 $('pairInput').addEventListener('keydown',function(event){if(event.key==='Enter')$('pairButton').click();});
 $('pairInput').addEventListener('input',function(){this.value=this.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,12);});
 window.addEventListener('resize',function(){if(lastPlayer)draw(lastPlayer);});
-if(code){$('pairInput').value=code.toUpperCase();if(/^[A-F0-9]{12}$/.test(code.toUpperCase())){$('connectOverlay').hidden=true;poll();}else{showConnect('The pairing link is invalid. Enter the 12-character code from the simulator.');}}
-window.addEventListener('beforeunload',function(){if(retryTimer)clearTimeout(retryTimer);});
+if(code){$('pairInput').value=code.toUpperCase();if(/^[A-F0-9]{12}$/.test(code.toUpperCase())){$('connectOverlay').hidden=true;connectRelay();}else{showConnect('The pairing link is invalid. Enter the 12-character code from the simulator.');}}
+window.setInterval(showLatest,1000);
+window.addEventListener('beforeunload',function(){if(retryTimer)clearTimeout(retryTimer);if(pingTimer)clearInterval(pingTimer);if(ws)ws.close();});
 })();
 </script>
 </body>

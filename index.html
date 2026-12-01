@@ -1748,17 +1748,15 @@ body.pfd-hidden #compass {
     <button id="dualFlightDeckClose" class="dualClose" type="button" aria-label="Close">×</button>
     <div class="dualEyebrow">TWO-DEVICE FLIGHT DECK</div>
     <h2 id="dualFlightDeckTitle">Bring your PFD to a second screen</h2>
-    <p>Keep this device on the 3D simulator and switch to cockpit camera with <b>C</b>. Open the secure pairing link on your tablet or phone to get a dedicated, live Primary Flight Display.</p>
-    <label for="dualCallsign">Multiplayer callsign</label>
-    <input id="dualCallsign" maxlength="14" autocomplete="off" placeholder="Your exact pilot callsign">
+    <p>Keep this device on the 3D simulator and switch to cockpit camera with <b>C</b>. Open the pairing link on your tablet or phone to get a dedicated, live Primary Flight Display.</p>
     <button id="dualCreateBtn" type="button">GENERATE PAIRING CODE</button>
-    <div id="dualPairStatus" role="status">Connect to Global Multiplayer before pairing.</div>
+    <div id="dualPairStatus" role="status">Generate a code to connect both devices through the global relay.</div>
     <div id="dualPairResult" hidden>
       <div class="dualCodeLabel">ENTER THIS CODE ON YOUR SECOND DEVICE</div>
       <div id="dualPairCode" class="dualCode">--------</div>
       <a id="dualPairLink" href="dual.html" target="_blank" rel="noopener">Open PFD display ↗</a>
       <button id="dualCopyLink" type="button">COPY PFD LINK</button>
-      <small>Code expires in 2 hours. Keep this simulator running.</small>
+      <small>Code expires in 2 hours. Keep this simulator running and online.</small>
     </div>
   </div>
 </div>
@@ -2519,8 +2517,10 @@ body.pfd-hidden #compass {
             <select id="startSel">
               <option value="cruise">Cruise (airborne)</option>
               <option value="takeoff">Takeoff (on runway, flaps 5)</option>
+              <option value="gate">At gate (cold &amp; dark)</option>
               <option value="final">Short final (gear down, flaps 30)</option>
             </select>
+            <div class="hint">At gate starts cold and dark. Start the APU, then press I for engine 2 and again for engine 1.</div>
           </div>
           <div class="field">
             <label>Livery</label>

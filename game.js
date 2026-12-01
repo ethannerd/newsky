@@ -2728,7 +2728,7 @@ const cbm=tmat(cb,.45);
     def(7,0,0,'START',()=>ENG.starting||ENG.L.state==='RUNNING'||ENG.R.state==='RUNNING',()=>dispatchKey('KeyI'),'ENGINE START');
     def(7,0,1,'REV',()=>!!plane.reverserOn,()=>dispatchKey('KeyN'),'THRUST REVERSERS');
     def(7,0,2,'ABRK',()=>!!plane._ab,()=>{plane._ab=!plane._ab;say('AUTOBRAKE '+(plane._ab?'ARMED':'OFF'));},'AUTOBRAKE');
-    def(7,0,3,'FIRE TEST',()=>false,()=>{showMsg('FIRE TEST · AUDIO CHECK',1800);speak('fire warning',1);},'FIRE / OVERHEAT AUDIO TEST');
+    def(7,0,3,'APU BLEED',()=>ENG.apuBleed,()=>{ENG.apuBleed=!ENG.apuBleed;say('APU BLEED '+(ENG.apuBleed?'ON':'OFF'));},'APU BLEED AIR · ENGINE START AIR SUPPLY');
     def(7,1,0,'OXY',()=>AIRSYS.cabin.oxygen,()=>{AIRSYS.cabin.oxygen=!AIRSYS.cabin.oxygen;say('PASSENGER OXYGEN '+(AIRSYS.cabin.oxygen?'DEPLOYED':'NORMAL'));},'PASSENGER OXYGEN');
     def(7,1,1,'APU',()=>ENG.apu.running||ENG.apu.spooling,()=>{toggleAPU();say('APU '+(ENG.apu.spooling?'STARTING':ENG.apu.running?'RUNNING':'OFF'));},'APU START / STOP');
     def(7,1,2,'FUEL L',()=>AIRSYS.engine.fuelCutoffLeft,()=>setFuelCutoff('L'),'LEFT ENGINE FUEL CUTOFF');
@@ -2748,7 +2748,11 @@ const cbm=tmat(cb,.45);
     kdef(0,1,'STBY HYD',()=>!AIRSYS.hydraulic.leftEngine,()=>AIRSYS.hydraulic.leftEngine=!AIRSYS.hydraulic.leftEngine,'#e89c1e','STANDBY HYDRAULIC TEST');
     kdef(0,2,'ALT FLAP',()=>!!AIRSYS.gpws.flapOverride,()=>{AIRSYS.gpws.flapOverride=!AIRSYS.gpws.flapOverride;say('FLAP OVRD '+(AIRSYS.gpws.flapOverride?'ON':'OFF'));},'#e89c1e','GPWS FLAP OVERRIDE');
     kdef(0,3,'TERR INH',()=>!!AIRSYS.gpws.terrainOverride,()=>{AIRSYS.gpws.terrainOverride=!AIRSYS.gpws.terrainOverride;say('TERRAIN INHIBIT '+(AIRSYS.gpws.terrainOverride?'ON':'OFF'));},'#e89c1e','GPWS TERRAIN INHIBIT');
-    kdef(1,0,'IRS ALIGN',()=>false,()=>say('IRS ALIGNED · NAV READY'),'#2ec866','IRS NAVIGATION STATUS');
+    kdef(1,0,'IRS ALIGN',()=>AIRSYS.navigation.aligning||AIRSYS.navigation.aligned,()=>{
+      AIRSYS.navigation.irsLeft=AIRSYS.navigation.irsRight='NAV';
+      AIRSYS.navigation.aligning=true;AIRSYS.navigation.aligned=false;AIRSYS.navigation.alignElapsed=0;
+      say('IRS SELECTORS NAV · ALIGNMENT STARTED');
+    },'#2ec866','IRS NAVIGATION STATUS · SELECT NAV TO ALIGN');
     kdef(1,1,'FD SYNC',()=>AP.fd!==false,()=>{AP.fd=true;EFIS.fdL=true;EFIS.fdR=true;say('FLIGHT DIRECTORS SYNCED');},'#2ec866','SYNC BOTH FLIGHT DIRECTORS');
     kdef(1,2,'WXR TILT',()=>!!ND.overlays.WXR,()=>{ND.overlays.WXR=!ND.overlays.WXR;say('WXR OVERLAY '+(ND.overlays.WXR?'ON':'OFF'));},'#3b82d6','WEATHER RADAR OVERLAY');
     kdef(1,3,'GPWS TST',()=>false,()=>{say('TERRAIN · PULL UP TEST');speak('terrain',1);},'#e89c1e','GPWS SELF-TEST');
@@ -3412,7 +3416,7 @@ const ENG={
   apu:{running:false,n2:0,egt:15,spooling:false},
   L:{n1:0,n2:0,egt:15,ff:0,state:'OFF',starterTimer:0,shutdownTimer:0},
   R:{n1:0,n2:0,egt:15,ff:0,state:'OFF',starterTimer:0,shutdownTimer:0},
-  starting:false,startTimer:0,
+  starting:false,startTimer:0,gateStartStep:'OFF',gateStarting:null,
   fireWarning:{L:false,R:false},
   fireHandlesPulled:{L:false,R:false}
 };
@@ -3425,6 +3429,10 @@ function toggleAPU(){
   if(ENG.apu.running||ENG.apu.spooling){
     ENG.apu.running=false;ENG.apu.spooling=false;ENG.apu.n2=0;ENG.apu.egt=15;
   }else{
+    if(currentLocation.start==='gate'&&(!electricalPower()||!AIRSYS.fuel.leftPump)){
+      showMsg(!electricalPower()?'APU START INHIBITED · NO ELECTRICAL POWER':'APU START INHIBITED · LEFT FUEL PUMP OFF',2500);
+      return;
+    }
     ENG.apu.n2=0;ENG.apu.egt=15;ENG.apu.spooling=true;
   }
 }
@@ -3456,6 +3464,7 @@ const AP={master:false,fd:true,athr:false,athrArmed:false,yd:true,n1Mode:false,l
   speedUnit:'IAS',machTarget:.78,bankLimit:25,bankMode:'AUTO',thrustMode:'CLB',trackMode:false};
 const AIRSYS={
   electrical:{extPower:false,busTie:true,towingPower:false,utility:true},
+  navigation:{irsLeft:'OFF',irsRight:'OFF',aligning:false,aligned:false,alignElapsed:0},
   hydraulic:{leftEngine:true,rightEngine:true,systemAElectric:false,systemBElectric:false},
   fuel:{crossfeed:false,leftPump:false,rightPump:false,centerLeft:false,centerRight:false},
   antiIce:{wing:false,engineLeft:false,engineRight:false,windowLeft:true,windowRight:true,wiperLeft:'OFF',wiperRight:'OFF',rainRepellent:false},
@@ -3718,6 +3727,18 @@ function resetAircraft(lat,lon,elev){
       plane.vel.set(0,0,0);
       plane.quat=BABYLON.Quaternion.RotationAxis(BABYLON.Vector3.Up(),Math.PI-h);
       plane.throttle=0;plane.flaps=2;plane.gearDown=true;plane.speed=0;
+    } else if(start==='gate'){
+      const ap=window.apGeo;
+      const localX=ap&&ap.tx?ap.tx+235:rw.wid/2+320;
+      const localZ=ap&&ap.L?-ap.L*.12+165:-rw.len*.12+165;
+      const stand=ap&&ap.root
+        ? BABYLON.Vector3.TransformCoordinates(new BABYLON.Vector3(localX,0,localZ),ap.root.computeWorldMatrix(true))
+        : new BABYLON.Vector3(localX,0,localZ);
+      plane.pos.set(stand.x,surfY+gh,stand.z);
+      plane.vel.set(0,0,0);
+      plane.quat=BABYLON.Quaternion.RotationAxis(BABYLON.Vector3.Up(),Math.PI-h);
+      plane.throttle=0;plane.flaps=0;plane.gearDown=true;plane.speed=0;
+      plane.parkingBrake=true;plane.brakeHold=true;
     } else if(start==='final'){
       const d=rw.len/2 + 5000;
       const alt=surfY + d*Math.tan(3*Math.PI/180) + 40;
@@ -3745,10 +3766,31 @@ function resetAircraft(lat,lon,elev){
   ENG.L.n1=22;ENG.L.n2=58;ENG.L.egt=380;ENG.L.ff=600;ENG.L.state='RUNNING';
   ENG.R.n1=22;ENG.R.n2=58;ENG.R.egt=380;ENG.R.ff=600;ENG.R.state='RUNNING';
   ENG.starting=false;ENG.startTimer=0;ENG.L.n1=ENG.R.n1=22+plane.throttle*78;
+  ENG.gateStartStep=start==='gate'?'WAIT_R':'OFF';ENG.gateStarting=null;
+  AIRSYS.navigation.irsLeft=start==='gate'?'NAV':'OFF';
+  AIRSYS.navigation.irsRight=start==='gate'?'NAV':'OFF';
+  AIRSYS.navigation.aligning=start==='gate';AIRSYS.navigation.aligned=false;AIRSYS.navigation.alignElapsed=0;
   ENG.fireWarning.L=false;ENG.fireWarning.R=false;
   ENG.fireHandlesPulled.L=false;ENG.fireHandlesPulled.R=false;
   fireHandles.L.pulled=false;fireHandles.R.pulled=false;
   fireHandles.L.pivot.position.y=-.27;fireHandles.R.pivot.position.y=-.27;
+  if(start==='gate'){
+    ENG.battery=true;ENG.fuelPumps=true;ENG.apuBleed=false;
+    ENG.apu.running=false;ENG.apu.n2=0;ENG.apu.egt=15;ENG.apu.spooling=false;
+    ENG.L.n1=ENG.L.n2=ENG.R.n1=ENG.R.n2=0;
+    ENG.L.egt=ENG.R.egt=15;ENG.L.ff=ENG.R.ff=0;
+    ENG.L.state=ENG.R.state='OFF';ENG.L.starterTimer=ENG.R.starterTimer=0;
+    AIRSYS.electrical.extPower=true;
+    AIRSYS.fuel.leftPump=true;AIRSYS.fuel.rightPump=false;
+    AIRSYS.fuel.centerLeft=AIRSYS.fuel.centerRight=false;syncFuelPumps();
+    AIRSYS.engine.fuelCutoffLeft=AIRSYS.engine.fuelCutoffRight=true;
+    AIRSYS.hydraulic.systemAElectric=AIRSYS.hydraulic.systemBElectric=false;
+    AIRSYS.air.packLeft=AIRSYS.air.packRight=true;
+    AIRSYS.antiIce.windowLeft=AIRSYS.antiIce.windowRight=false;
+    AIRSYS.cabin.beltMode='AUTO';AIRSYS.cabin.emergencyLights='ARMED';
+    AIRSYS.lights.beacon=false;window._navOn=true;window._strobeOn=false;
+    window._genL=true;window._genR=true;window._apuGen=true;
+  }
   try{
     for(const k of ['L','R']){
       if(firePS[k]&&firePS[k].isStarted())firePS[k].stop();
@@ -3785,6 +3827,22 @@ function toggleFireHandle(key){
 }
 
 function startEngines(){
+  if(currentLocation.start==='gate'&&ENG.gateStartStep!=='OFF'){
+    if(ENG.starting){showMsg('ENGINE START IN PROGRESS');return;}
+    const side=ENG.gateStartStep==='WAIT_R'?'R':ENG.gateStartStep==='WAIT_L'?'L':null;
+    if(!side){showMsg('GATE ENGINE STARTUP COMPLETE');return;}
+    if(!electricalPower()){showMsg('ENGINE START INHIBITED · NO ELECTRICAL POWER',2500);return;}
+    if(!ENG.apu.running||!ENG.apuBleed){showMsg('ENGINE START INHIBITED · APU BLEED REQUIRED',2500);return;}
+    AIRSYS.fuel.leftPump=AIRSYS.fuel.rightPump=AIRSYS.fuel.centerLeft=AIRSYS.fuel.centerRight=true;
+    syncFuelPumps();
+    AIRSYS.hydraulic.systemAElectric=AIRSYS.hydraulic.systemBElectric=true;
+    AIRSYS.cabin.beltMode='ON';AIRSYS.lights.beacon=true;
+    AIRSYS.air.packLeft=AIRSYS.air.packRight=false;
+    ENG.starting=true;ENG.gateStarting=side;ENG.startTimer=0;
+    ENG[side].state='STARTING';ENG[side].starterTimer=0;
+    showMsg('ENG '+(side==='R'?'2':'1')+' START · MONITOR N2');
+    return;
+  }
   if(ENG.starting)return;
   if(ENG.L.state==='RUNNING'&&ENG.R.state==='RUNNING'){showMsg('ENGINES ALREADY RUNNING');return;}
   if(!electricalPower()){showMsg('ENGINE START INHIBITED · NO ELECTRICAL POWER',2500);return;}
@@ -3797,10 +3855,19 @@ function startEngines(){
 }
 
 function updateEngines(dt){
+  if(AIRSYS.navigation.aligning&&!AIRSYS.navigation.aligned){
+    AIRSYS.navigation.alignElapsed+=dt;
+    if(AIRSYS.navigation.alignElapsed>=600){
+      AIRSYS.navigation.aligned=true;AIRSYS.navigation.aligning=false;
+      showMsg('IRS ALIGNMENT COMPLETE · NAV READY',2500);
+    }
+  }
   if(ENG.starting){
-    ENG.startTimer+=dt;
-    if(ENG.startTimer>12&&ENG.R.state==='PENDING'){ENG.R.state='STARTING';ENG.R.starterTimer=0;}
-    if(ENG.L.state==='RUNNING'&&ENG.R.state==='RUNNING'){ENG.starting=false;showMsg('STARTUP COMPLETE');}
+    if(!ENG.gateStarting){
+      ENG.startTimer+=dt;
+      if(ENG.startTimer>12&&ENG.R.state==='PENDING'){ENG.R.state='STARTING';ENG.R.starterTimer=0;}
+      if(ENG.L.state==='RUNNING'&&ENG.R.state==='RUNNING'){ENG.starting=false;showMsg('STARTUP COMPLETE');}
+    }
   }
   for(const key of ['L','R']){
     const e=ENG[key];
@@ -3811,6 +3878,9 @@ function updateEngines(dt){
       else if(t<9){const p=(t-4)/5;e.n2=35+23*p;e.egt=415-30*p;e.n1=5+17*p;e.ff=200+400*p;}
       else if(t<12){const p=(t-9)/3;e.n2=58;e.egt=385-5*p;e.n1=22;e.ff=600;}
       else{e.state='RUNNING';e.n2=58;e.egt=380;e.n1=22;e.ff=600;}
+      if(currentLocation.start==='gate'&&ENG.gateStarting===key&&e.n2>=20){
+        AIRSYS.engine[key==='L'?'fuelCutoffLeft':'fuelCutoffRight']=false;
+      }
     }
     if(e.state==='RUNNING'){
       const tn=22+plane.throttle*78;
@@ -3825,10 +3895,30 @@ function updateEngines(dt){
       if(e.n1<1&&e.n2<1)e.state='OFF';
     }
   }
+  if(ENG.starting&&ENG.gateStarting&&ENG[ENG.gateStarting].state==='RUNNING'){
+    const side=ENG.gateStarting;
+    ENG.starting=false;ENG.gateStarting=null;
+    if(side==='R'){
+      ENG.gateStartStep='WAIT_L';
+      showMsg('ENG 2 STABLE · START ENG 1 WHEN READY',3500);
+    }else{
+      ENG.gateStartStep='COMPLETE';ENG.apuBleed=false;
+      ENG.apu.running=false;ENG.apu.spooling=false;ENG.apu.n2=0;ENG.apu.egt=15;
+      AIRSYS.air.packLeft=AIRSYS.air.packRight=true;
+      AIRSYS.antiIce.windowLeft=AIRSYS.antiIce.windowRight=true;
+      showMsg('GATE STARTUP COMPLETE · APU OFF · PACKS / PROBE HEAT ON',4000);
+    }
+  }
   if(ENG.apu.spooling){
-    ENG.apu.n2+=dt*12;
+    ENG.apu.n2+=dt*(currentLocation.start==='gate'?100/60:12);
     ENG.apu.egt=Math.min(500,ENG.apu.egt+dt*80);
-    if(ENG.apu.n2>=100){ENG.apu.n2=100;ENG.apu.running=true;ENG.apu.spooling=false;ENG.apu.egt=380;}
+    if(ENG.apu.n2>=100){
+      ENG.apu.n2=100;ENG.apu.running=true;ENG.apu.spooling=false;ENG.apu.egt=380;
+      if(currentLocation.start==='gate'){
+        window._apuGen=true;ENG.apuBleed=true;AIRSYS.electrical.extPower=false;
+        showMsg('APU RUNNING · GENERATORS ON · EXT POWER OFF · APU BLEED ON',4000);
+      }
+    }
   }
 }
 
@@ -5781,6 +5871,28 @@ function vector(g,id,color,x=.18,y=.18,w=.64,h=w,invert=false){
 function textMark(g,t,color,size=.28,italic=false){g.fillStyle=color;g.save();g.translate(.5,.53);g.scale(size/100,size/100);g.font=`${italic?'italic ':''}bold 100px Arial`;g.textAlign='center';g.textBaseline='middle';g.fillText(t,0,0,.86*100/size);g.restore();}
 function circle(g,c,x,y,r){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}
 function stroke(g,c,width,draw){g.strokeStyle=c;g.lineWidth=width;g.lineCap='round';g.lineJoin='round';g.beginPath();draw(g);g.stroke();}
+LIVS.push(
+ {n:'AMERICAN OLD',nm:'AMERICAN',f:'bold 100px Arial',tc:[.04,.14,.36],b:[.78,.8,.82],a:[.78,.05,.1],t:[.04,.14,.36],e:[.78,.05,.1],nac:[.78,.8,.82],belly:[.67,.69,.72],cheat:[.04,.14,.36],pin:[.78,.05,.1],era:'Heritage-inspired silver and red-blue stripes'},
+ {n:'AIR TRANSAT',nm:'AIR TRANSAT',f:'bold 96px Arial',tc:[.02,.23,.42],b:[.98,.99,1],a:[0,.62,.7],t:[.02,.15,.32],e:[0,.62,.7],nac:[.02,.15,.32],belly:[.84,.91,.94],cheat:[0,.62,.7],pin:[.02,.15,.32],rear:1,era:'Blue and aqua scheme'},
+ {n:'AIR CANADA NEW',nm:'AIR CANADA',f:'bold 96px Arial',tc:[.72,.04,.08],b:[.98,.99,1],a:[.72,.04,.08],t:[.1,.12,.15],e:[.72,.04,.08],nac:[.1,.12,.15],belly:[.79,.81,.83],cheat:[.72,.04,.08],pin:[.1,.12,.15],rear:1,era:'Modernized red, charcoal and silver concept'},
+ {n:'CATHAY PACIFIC CLASSIC',nm:'CATHAY PACIFIC',f:'bold 82px Arial',tc:[.02,.28,.25],b:[.98,.98,.95],a:[0,.35,.3],t:[0,.28,.25],e:[.82,.12,.12],nac:[0,.28,.25],belly:[.84,.86,.82],cheat:[0,.35,.3],pin:[.82,.12,.12],era:'Heritage-inspired green and ivory scheme'},
+ {n:'PAN AMERICAN',nm:'PAN AMERICAN',f:'bold 92px Arial',tc:[.03,.22,.52],b:[.98,.99,1],a:[.03,.22,.52],t:[.03,.22,.52],e:[.03,.22,.52],nac:[.03,.22,.52],belly:[.84,.88,.93],cheat:[.03,.22,.52],pin:[.4,.7,.86],era:'Classic blue and white scheme'},
+ {n:'TWA HERITAGE',nm:'TWA',f:'bold 120px Arial',tc:[.7,.06,.12],b:[.94,.95,.96],a:[.7,.06,.12],t:[.7,.06,.12],e:[.7,.06,.12],nac:[.94,.95,.96],belly:[.75,.77,.8],cheat:[.7,.06,.12],pin:[.94,.95,.96],era:'Heritage-inspired silver and red scheme'},
+ {n:'CONTINENTAL CLASSIC',nm:'CONTINENTAL',f:'bold 84px Arial',tc:[.02,.16,.38],b:[.98,.99,1],a:[.02,.16,.38],t:[.02,.16,.38],e:[.78,.62,.25],nac:[.02,.16,.38],belly:[.83,.85,.87],cheat:[.78,.62,.25],pin:[.02,.16,.38],era:'Classic navy and gold scheme'},
+ {n:'ALITALIA HERITAGE',nm:'ALITALIA',f:'bold 104px Arial',tc:[.05,.34,.22],b:[.98,.99,.97],a:[.05,.34,.22],t:[.05,.34,.22],e:[.78,.08,.12],nac:[.05,.34,.22],belly:[.82,.85,.8],cheat:[.05,.34,.22],pin:[.78,.08,.12],era:'Heritage-inspired green, white and red scheme'},
+ {n:'BOAC RETRO',nm:'BOAC',f:'bold 116px Arial',tc:[.02,.16,.38],b:[.97,.97,.94],a:[.02,.16,.38],t:[.02,.16,.38],e:[.77,.62,.28],nac:[.02,.16,.38],belly:[.84,.85,.84],cheat:[.02,.16,.38],pin:[.77,.62,.28],era:'Retro navy and gold scheme'}
+);
+LIVS.push(
+ {n:'AMERICAN ASTROJET',nm:'American',sub:'ASTROJET',f:'bold 104px Arial',tc:[.03,.18,.38],b:[.83,.85,.87],a:[.82,.05,.12],t:[1,1,1],e:[.03,.18,.38],nac:[.83,.85,.87],belly:[.72,.74,.77],era:'1960s-inspired polished-silver, red and blue stripes'},
+ {n:'AIR CANADA 1965',nm:'AIR CANADA',f:'bold 96px Arial',tc:[.78,.04,.08],b:[.98,.98,.96],a:[.78,.04,.08],t:[.78,.04,.08],e:[.78,.04,.08],nac:[.98,.98,.96],era:'1965-era red maple leaf and cheatline'},
+ {n:'CATHAY PACIFIC 1970S',nm:'CATHAY PACIFIC',f:'bold 82px Arial',tc:[.0,.32,.27],b:[.98,.98,.94],a:[.0,.36,.3],t:[.0,.32,.27],e:[.82,.12,.12],nac:[.0,.32,.27],belly:[.85,.87,.82],era:'1970s-inspired green and white scheme'},
+ {n:'UNITED FRIEND SHIP',nm:'UNITED',sub:'FRIEND SHIP',f:'bold 104px Arial',tc:[.0,.18,.39],b:[.91,.91,.88],a:[.0,.2,.43],t:[.0,.2,.43],e:[.86,.42,.12],nac:[.0,.2,.43],belly:[.78,.8,.82],era:'1970s Friend Ship-inspired navy and orange'},
+ {n:'UNITED TULIP CLASSIC',nm:'UNITED',sub:'AIRLINES',f:'bold 104px Arial',tc:[.0,.2,.43],b:[.98,.99,1],a:[.0,.2,.43],t:[1,1,1],e:[.0,.2,.43],nac:[.0,.2,.43],era:'1974-era tulip-inspired blue and white'},
+ {n:'DELTA WIDGET',nm:'DELTA',f:'bold 108px Arial',tc:[.0,.16,.38],b:[.99,.99,.98],a:[.0,.16,.38],t:[.0,.16,.38],e:[.8,.05,.12],nac:[.0,.16,.38],belly:[.84,.86,.88],era:'1960s widget-inspired red, white and blue'},
+ {n:'NORTHWEST ORIENT',nm:'NORTHWEST',sub:'ORIENT',f:'bold 92px Arial',tc:[.0,.15,.38],b:[.85,.87,.89],a:[.78,.05,.1],t:[.78,.05,.1],e:[.0,.15,.38],nac:[.78,.05,.1],belly:[.74,.76,.79],era:'1980s Northwest Orient-inspired red tail'},
+ {n:'EASTERN AIR LINES',nm:'Eastern',sub:'AIR LINES',f:'italic bold 104px Georgia',tc:[.0,.24,.48],b:[.98,.99,1],a:[.0,.24,.48],t:[.0,.24,.48],e:[.0,.55,.72],nac:[.0,.24,.48],era:'1960s-inspired blue hockey-stick stripe'},
+ {n:'BRANIFF ULTRA',nm:'BRANIFF',f:'bold 108px Arial',tc:[1,1,1],b:[.98,.32,.08],a:[.98,.32,.08],t:[.98,.32,.08],e:[1,1,1],nac:[.98,.32,.08],era:'1970s Ultra-inspired vivid single-color scheme'}
+);
 // Each definition specifies body, fin, titles and nacelles independently.
 const REAL_PAINT={
  'LUFTHANSA':['ffffff','05164d','05164d','ffffff'],
@@ -5824,7 +5936,16 @@ const REAL_PAINT={
  'HAWAIIAN':['ffffff','512169','512169','ffffff'],
  'TUI':['70c5e8','70c5e8','d71920','70c5e8'],
  'SPIRIT':['ffe500','ffe500','111111','ffe500'],
- 'VIETNAM AIRLINES':['00758a','00758a','e4bd64','00758a']
+ 'VIETNAM AIRLINES':['00758a','00758a','e4bd64','00758a'],
+ 'AMERICAN ASTROJET':['d4d7da','ffffff','003b71','c4c8cb'],
+ 'AIR CANADA 1965':['f8f8f6','c8102e','c8102e','ffffff'],
+ 'CATHAY PACIFIC 1970S':['f8f7ef','006b5d','006b5d','f8f7ef'],
+ 'UNITED FRIEND SHIP':['e5e5e1','003b71','003b71','003b71'],
+ 'UNITED TULIP CLASSIC':['ffffff','ffffff','003b71','ffffff'],
+ 'DELTA WIDGET':['ffffff','003366','003366','003366'],
+ 'NORTHWEST ORIENT':['d9dce0','c8102e','003366','ffffff'],
+ 'EASTERN AIR LINES':['ffffff','003b71','003b71','ffffff'],
+ 'BRANIFF ULTRA':['fa5214','fa5214','ffffff','fa5214']
 };
 const MARKS={
  'LUFTHANSA':g=>vector(g,'lufthansa','#fff',.18,.17,.66),
@@ -5854,6 +5975,15 @@ const MARKS={
   g.fillStyle='#d71920';g.beginPath();g.moveTo(0,0);g.lineTo(.16,0);g.bezierCurveTo(.22,.45,.67,.83,1,1);g.lineTo(.7,1);g.bezierCurveTo(.37,.75,.09,.41,0,0);g.fill();
  },
  'AMERICAN':g=>{poly(g,'#0078bc',[[0,0],[1,0],[1,.38],[0,.68]]);for(let i=0;i<7;i++){poly(g,i%2?'#fff':'#c8102e',[[0,.5+i*.095],[1,.2+i*.095],[1,.25+i*.095],[0,.55+i*.095]]);}},
+ 'AMERICAN ASTROJET':g=>{poly(g,'#c8102e',[[.06,.22],[.82,.12],[.5,.48]]);poly(g,'#003b71',[[.18,.85],[.92,.76],[.5,.52]]);textMark(g,'AA','#fff',.3,true);},
+ 'AIR CANADA 1965':g=>{circle(g,'#fff',.5,.5,.4);poly(g,'#c8102e',[[.5,.17],[.57,.34],[.72,.27],[.67,.43],[.83,.45],[.7,.55],[.77,.69],[.59,.64],[.5,.84],[.41,.64],[.23,.69],[.3,.55],[.17,.45],[.33,.43],[.28,.27],[.43,.34]]);},
+ 'CATHAY PACIFIC 1970S':g=>{g.fillStyle='#fff';g.beginPath();g.moveTo(.12,.72);g.bezierCurveTo(.4,.42,.64,.34,.9,.16);g.bezierCurveTo(.75,.4,.5,.58,.32,.68);g.bezierCurveTo(.5,.65,.68,.57,.84,.48);g.bezierCurveTo(.68,.7,.4,.8,.12,.72);g.fill();},
+ 'UNITED FRIEND SHIP':g=>{circle(g,'#fff',.5,.42,.32);g.strokeStyle='#e7a341';g.lineWidth=.035;g.beginPath();g.ellipse(.5,.42,.28,.13,0,0,Math.PI*2);g.stroke();textMark(g,'UNITED','#fff',.22);},
+ 'UNITED TULIP CLASSIC':g=>{poly(g,'#003b71',[[.5,.08],[.16,.45],[.44,.45],[.5,.25],[.56,.45],[.84,.45]]);poly(g,'#c8102e',[[.16,.48],[.44,.48],[.5,.9],[.56,.48],[.84,.48],[.5,.58]]);},
+ 'DELTA WIDGET':g=>{poly(g,'#c8102e',[[.5,.12],[.91,.82],[.5,.63]]);poly(g,'#003366',[[.5,.12],[.09,.82],[.5,.63]]);poly(g,'#fff',[[.5,.27],[.75,.72],[.5,.58]]);},
+ 'NORTHWEST ORIENT':g=>{circle(g,'#fff',.5,.48,.35);circle(g,'#c8102e',.5,.48,.28);poly(g,'#fff',[[.5,.18],[.57,.45],[.83,.48],[.57,.53],[.5,.8],[.43,.53],[.17,.48],[.43,.45]]);},
+ 'EASTERN AIR LINES':g=>{g.fillStyle='#fff';g.fillRect(.12,.36,.76,.16);textMark(g,'E','#003b71',.43,true);},
+ 'BRANIFF ULTRA':g=>{textMark(g,'B','#fff',.55,true);},
  'BRITISH AIRWAYS':g=>{ // Chatham Dockyard ribbon, with tapered curves.
   g.fillStyle='#fff';g.beginPath();g.moveTo(-.1,.85);g.bezierCurveTo(.36,.43,.55,.45,1.1,.06);g.lineTo(1.1,.38);g.bezierCurveTo(.65,.59,.27,.74,-.1,1);g.fill();
   g.fillStyle='#ce1439';g.beginPath();g.moveTo(-.1,.92);g.bezierCurveTo(.36,.58,.62,.49,1.1,.16);g.lineTo(1.1,.3);g.bezierCurveTo(.55,.66,.27,.8,-.1,1.02);g.fill();
@@ -5905,6 +6035,14 @@ const BODY_ART={
  'LUFTHANSA':g=>rearSweep(g,'#05164d',.2),
  'SAS':g=>rearSweep(g,'#001e46',.27),
  'AIR NEW ZEALAND':g=>{rearSweep(g,'#111',.36);fern(g,'#fff');},
+ 'AMERICAN ASTROJET':g=>{sideBand(g,'#c8102e',.018,.032);sideBand(g,'#f5f5f3',.01,.052);sideBand(g,'#003b71',.018,.071);},
+ 'AIR CANADA 1965':g=>{sideBand(g,'#c8102e',.032,.025);sideBand(g,'#fff',.009,.052);},
+ 'CATHAY PACIFIC 1970S':g=>{sideBand(g,'#006b5d',.034,.02);sideBand(g,'#fff',.01,.048);sideBand(g,'#c8102e',.009,.066);},
+ 'UNITED FRIEND SHIP':g=>{sideBand(g,'#003b71',.032,.02);sideBand(g,'#e7a341',.014,.047);sideBand(g,'#c8102e',.009,.065);},
+ 'UNITED TULIP CLASSIC':g=>{sideBand(g,'#003b71',.03,.025);sideBand(g,'#c8102e',.01,.055);},
+ 'DELTA WIDGET':g=>{sideBand(g,'#003366',.035,.02);sideBand(g,'#c8102e',.018,.05);},
+ 'NORTHWEST ORIENT':g=>{sideBand(g,'#003366',.028,.02);sideBand(g,'#c8102e',.014,.048);},
+ 'EASTERN AIR LINES':g=>{sideBand(g,'#003b71',.032,.02);sideBand(g,'#fff',.012,.05);sideBand(g,'#00a0d2',.012,.068);},
  'RYANAIR':g=>{g.fillStyle='#073590';g.fillRect(.52,0,.46,1);sideBand(g,'#f4c744',.012,.027);},
  'UNITED':g=>{g.fillStyle='#c3c6c8';g.fillRect(.54,0,.42,1);for(const [x,sg] of [[0,-1],[.5,1],[1,-1]]){g.fillStyle='#003366';g.beginPath();g.moveTo(x+sg*.04,.04);g.bezierCurveTo(x+sg*.085,.3,x+sg*.025,.7,x+sg*.03,.98);g.lineTo(x+sg*.04,.98);g.bezierCurveTo(x+sg*.035,.7,x+sg*.095,.3,x+sg*.05,.04);g.fill();}},
  'SINGAPORE AIRLINES':g=>{sideBand(g,'#071d49',.038,0);sideBand(g,'#e8b94d',.012,.028);sideBand(g,'#c09a37',.004,.039);},
@@ -5923,6 +6061,15 @@ const BODY_ART={
 };
 const TITLE_STYLE={
  'AER LINGUS':['Aer Lingus','600 100px Arial'],
+ 'AMERICAN ASTROJET':['AMERICAN','bold 100px Arial'],
+ 'AIR CANADA 1965':['AIR CANADA','bold 96px Arial'],
+ 'CATHAY PACIFIC 1970S':['CATHAY PACIFIC','bold 78px Arial'],
+ 'UNITED FRIEND SHIP':['UNITED','bold 104px Arial'],
+ 'UNITED TULIP CLASSIC':['UNITED','bold 104px Arial'],
+ 'DELTA WIDGET':['DELTA','bold 108px Arial'],
+ 'NORTHWEST ORIENT':['NORTHWEST','bold 92px Arial'],
+ 'EASTERN AIR LINES':['Eastern','italic bold 104px Georgia'],
+ 'BRANIFF ULTRA':['BRANIFF','bold 108px Arial'],
  'LUFTHANSA':['Lufthansa','bold 104px Arial'],
  'UNITED':['UNITED','bold 104px Arial'],
  'JAPAN AIRLINES':['JAPAN AIRLINES','bold 84px Arial'],
@@ -5950,13 +6097,34 @@ for(const L of LIVS){
   if(L.n==='CATHAY PACIFIC')L.belly=rgbHex('e1e5e4');
   if(L.n==='ANA')L.sub='Inspiration of JAPAN';
   if(L.n==='QATAR AIRWAYS')L.sub='القطرية';
-  L.era={'KOREAN AIR':'Classic Taegeuk (pre-2025)','JETBLUE':'Mosaic tail / white fuselage','NORWEGIAN':'Red nose / simplified tail','ALASKA':'2016-inspired / simplified portrait','HAWAIIAN':'2017-inspired / simplified Pualani'}[L.n]||'Standard scheme';
+  L.era=L.era||{'KOREAN AIR':'Classic Taegeuk (pre-2025)','JETBLUE':'Mosaic tail / white fuselage','NORWEGIAN':'Red nose / simplified tail','ALASKA':'2016-inspired / simplified portrait','HAWAIIAN':'2017-inspired / simplified Pualani'}[L.n]||'Standard scheme';
  }else{
   // Keep fictional presets but replace generic fins with clean individual monograms.
   L.nac=L.a;L.cheat=L.a;L.pin=L.e;
   L.finfn=tailArt(g=>{stroke(g,'rgba(255,255,255,.28)',.012,f=>{f.arc(.5,.48,.33,0,Math.PI*2);});textMark(g,L.nm.split(' ').map(x=>x[0]).join('').slice(0,2),'#fff',.3);});
  }
 }
+const VARIANT_STRIPES={
+ 'AMERICAN OLD':{cheat:rgbHex('#003366'),pin:rgbHex('#c8102e')},
+ 'AIR TRANSAT':{cheat:rgbHex('#00a6b2'),pin:rgbHex('#00385d')},
+ 'AIR CANADA NEW':{cheat:rgbHex('#c8102e'),pin:rgbHex('#101820')},
+ 'CATHAY PACIFIC CLASSIC':{cheat:rgbHex('#006b5d'),pin:rgbHex('#c8102e')},
+ 'PAN AMERICAN':{cheat:rgbHex('#003b71'),pin:rgbHex('#6fc7e8')},
+ 'TWA HERITAGE':{cheat:rgbHex('#c8102e'),pin:rgbHex('#f5f5f2')},
+ 'CONTINENTAL CLASSIC':{cheat:rgbHex('#003366'),pin:rgbHex('#c4a05a')},
+ 'ALITALIA HERITAGE':{cheat:rgbHex('#006341'),pin:rgbHex('#c8102e')},
+ 'BOAC RETRO':{cheat:rgbHex('#00205b'),pin:rgbHex('#c7a86c')},
+ 'AMERICAN ASTROJET':{cheat:rgbHex('#003b71'),pin:rgbHex('#c8102e')},
+ 'AIR CANADA 1965':{cheat:rgbHex('#c8102e'),pin:rgbHex('#111820')},
+ 'CATHAY PACIFIC 1970S':{cheat:rgbHex('#006b5d'),pin:rgbHex('#c8102e')},
+ 'UNITED FRIEND SHIP':{cheat:rgbHex('#003b71'),pin:rgbHex('#e7a341')},
+ 'UNITED TULIP CLASSIC':{cheat:rgbHex('#003b71'),pin:rgbHex('#c8102e')},
+ 'DELTA WIDGET':{cheat:rgbHex('#003366'),pin:rgbHex('#c8102e')},
+ 'NORTHWEST ORIENT':{cheat:rgbHex('#003366'),pin:rgbHex('#c8102e')},
+ 'EASTERN AIR LINES':{cheat:rgbHex('#003b71'),pin:rgbHex('#00a0d2')}
+};
+for(const L of LIVS)if(VARIANT_STRIPES[L.n])Object.assign(L,VARIANT_STRIPES[L.n]);
+LIVS.find(L=>L.n==='AIR CANADA').era='Current scheme';
 // Preserve real outlines in fuselage logos where the shape includes the wordmark.
 const WORDMARKS={ANA:'ana',EASYJET:'easyjet',JETBLUE:'jetblue',ETIHAD:'etihadairways'};
 function paintTitle(g,L,W,H){
@@ -9075,6 +9243,7 @@ function createRunway(code){
   const doPark=()=>{
     const MR=window._modelRoots,DR=window._DRESS,FL=window._FLEET;if(!MR||!DR||!DR.a350)return false;
     gates.forEach((g,n)=>{
+      if(currentLocation.start==='gate'&&n===6)return;
       const id=parkSet[(n+((L*7)|0))%parkSet.length],src=MR[id];if(!src)return;
       const D=DR[id],nose=D&&D.fus?D.fus[0].z:20,span=D&&D.wing?D.wing[D.wing.length-1].s:20;
       if(span>40&&n%2)return;
@@ -15002,6 +15171,7 @@ void main(){
   let brokerIdx=0,wsWaitTimer=null,welcomeAcked=false,mqttPktId=1;
   let rxBuf=new Uint8Array(0);
   const mqttLocalId='M'+Math.random().toString(36).slice(2,10);
+  let dualPfdCode='',dualPfdExpiresAt=0;
   const remotes=new Map(); // id -> remote record
   window._mpRemoteList=[];
   window._mpTrackId=null;
@@ -15489,7 +15659,14 @@ void main(){
     if(!ws||ws.readyState!==WebSocket.OPEN||!connected||!myId)return;
     try{
       if(transport==='mqtt'){
-        ws.send(mqttCodec.encodePublish(MQTT_PREFIX+'/state/'+myId,JSON.stringify(buildTelemetryPayload())));
+        const payload=JSON.stringify(buildTelemetryPayload());
+        ws.send(mqttCodec.encodePublish(MQTT_PREFIX+'/state/'+myId,payload));
+        if(dualPfdCode&&Date.now()<dualPfdExpiresAt){
+          ws.send(mqttCodec.encodePublish(MQTT_PREFIX+'/dual/'+dualPfdCode,payload));
+        }else if(dualPfdCode){
+          dualPfdCode='';
+          dualPfdExpiresAt=0;
+        }
       }else{
         ws.send(JSON.stringify(buildTelemetryPayload()));
       }
@@ -15864,6 +16041,14 @@ void main(){
     pushTelemetryNow:pushStateNow,
     pushStateNow,
     reconnect:connect,
+    startDualPfd(code){
+      const clean=String(code||'').toUpperCase();
+      if(!/^[A-F0-9]{12}$/.test(clean))throw new Error('Invalid dual PFD pairing code.');
+      dualPfdCode=clean;
+      dualPfdExpiresAt=Date.now()+2*60*60*1000;
+      switchToMqtt();
+      pushStateNow();
+    },
     trackPlayer,
     getTrackedInfo,
     syncTrackHud,
@@ -16064,6 +16249,9 @@ const SKY_PREFS=(function(){
     'GARUDA INDONESIA':'GIA','SAUDIA':'SVA','SOUTH AFRICAN':'SAA','AEROLINEAS ARGENTINAS':'ARG','ROYAL AIR MAROC':'RAM','NORTHWEST':'NWA','ATLAS AIR':'ATL','EL AL':'ELY'};
   window._liv747=FG_LIV744;
   const liv744Cache={};
+  function blank744Texture(){
+    return liv744Cache.blank||(liv744Cache.blank=new BABYLON.Texture('assets/liveries/b744/blank.jpg',scene,false,false));
+  }
   function paint747(st){
     const n=curLiv,L=LIVS[n];if(!L)return;st.liv=n;
     if(!st.livMats744){st.livMats744=[];const seen=new Set();for(const m of st.meshes){const mt=m.material;
@@ -16078,6 +16266,39 @@ const SKY_PREFS=(function(){
     for(const mt of st.livMats744){if(mt._origTex)mt.albedoTexture=mt._origTex;}
     return false;
   }
+  function cloneLiveryMaterial(source,name){
+    if(source instanceof BABYLON.MultiMaterial){
+      const clone=new BABYLON.MultiMaterial(name,scene);
+      clone.subMaterials=source.subMaterials.map((material,i)=>material?cloneLiveryMaterial(material,name+'_'+i):null);
+      return clone;
+    }
+    return source.clone(name);
+  }
+  function tintLiveryMaterial(source,target,color,blank747){
+    if(source instanceof BABYLON.MultiMaterial){
+      source.subMaterials.forEach((material,i)=>{if(material&&target.subMaterials[i])tintLiveryMaterial(material,target.subMaterials[i],color,blank747);});
+      return;
+    }
+    if(source.alpha<1||/glass|window|transparent/i.test(source.name))return;
+    if(blank747&&source.albedoTexture&&/b744\.glb#image0$/.test(source.albedoTexture.url||''))target.albedoTexture=blank744Texture();
+    const key=source.albedoColor?'albedoColor':source.diffuseColor?'diffuseColor':null;
+    if(key)target[key]=source[key].multiply(color);
+  }
+  function paintRealFuselage(st,L){
+    if(!st.liveryBodyMeshes){
+      const meshes=new Set([st.fus,...st.meshes.filter(m=>/fuselage|fuseage/i.test(m.name)&&!/glass|window|transparent/i.test(m.name))]);
+      st.liveryBodyMeshes=[...meshes].filter(m=>m&&m.material&&typeof m.material.clone==='function').map((mesh,i)=>{
+        const source=mesh.material,painted=cloneLiveryMaterial(source,'realLiv_body_'+st.id+'_'+i);
+        mesh.material=painted;
+        return{mesh,source,painted};
+      });
+    }
+    const color=c3(L.b);
+    st.liveryBodyMeshes.forEach(({mesh,source,painted})=>{
+      if(mesh.material!==painted)mesh.material=painted;
+      tintLiveryMaterial(source,painted,color,st.id==='b747');
+    });
+  }
   function paint(st){
     if(st.id==='737'){paint737(st).catch(e=>console.warn('737 livery',e));return;}
     if(st.id==='b747'&&paint747(st))return;
@@ -16089,8 +16310,7 @@ const SKY_PREFS=(function(){
       if(/^(vstab|vstable|rudder|tail)|vstab/i.test(m.name)){if(!m._origMat)m._origMat=m.material;m.material=tail;}
       else if(/^(engnose|No2engfancase|No2reverser|lreverserib)/.test(m.name)){if(!m._origMat)m._origMat=m.material;m.material=eng;}
     }
-    const fm=st.fus&&st.fus.material;
-    if(fm){if(!fm._origAlb)fm._origAlb=fm.albedoColor.clone();fm.albedoColor=fm._origAlb.multiply(c3(L.b));}
+    paintRealFuselage(st,L);
   }
   // Classic mode (home screen Options) puts the code-built airframe back
   function setOn(st,on){st.on=on;for(const m of st.hidden)m.isVisible=!on;}

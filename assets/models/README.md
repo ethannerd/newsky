@@ -33,3 +33,13 @@ paint its live PFD / ND / EICAS onto them). The missing shared FlightGear CDU mo
 [FlightGear 737-800](https://github.com/FGMEMBERS/737-800) `Models/Liveries-800` (GPLv2, FlightGear livery
 authors). Other airlines are painted at runtime onto `base.png` from the colours in `LIVS` (`game.js`).
 Airline names and logos are trademarks of their owners.
+
+The runtime painter also includes simplified, heritage-inspired liveries for American, Air Canada,
+Cathay Pacific, United, Delta, Northwest Orient, Eastern, Braniff, Pan Am, TWA, Continental,
+Alitalia and BOAC. These schemes are drawn by the simulator rather than bundled from image-search
+results.
+
+On other real-model airliners, the selected livery's base colour is applied across the fuselage shell meshes;
+model-specific UV artwork remains available only where a matching texture is provided. Generic 747 liveries
+use a neutral version of the model's Boeing demonstration paint map, retaining fuselage windows and doors
+without the Boeing wordmarks or default stripes.
