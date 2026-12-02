@@ -9851,8 +9851,8 @@ function createRunway(code){
      const on=(tAcc*2%1)<.12;reil.forEach(m=>m.setEnabled(on));});
   }
   const hoodM=mat([.05,.05,.06],null,1),legM=mat([.9,.9,.9],[.15,.15,.15]);
-  for(const e of [1,-1])for(const sideSign of [1,-1])for(let i=0;i<4;i++){
-    const px=-e*sideSign*(W/2+16+i*9),pz=e*(-L/2+300);
+  for(const e of [1,-1])for(let i=0;i<4;i++){
+    const px=-e*(W/2+16+i*9),pz=e*(-L/2+300);
     cylM({height:.9,diameter:.25,tessellation:6},px,.45,pz,legM);
     box(2.2,1.5,1.8,px,.9,pz,hoodM);
     box(2.6,.15,1.2,px,2.4,pz+e*1.3,hoodM);
@@ -9863,7 +9863,7 @@ function createRunway(code){
     const gl2=BABYLON.MeshBuilder.CreatePlane('papiGlow',{size:5},scene);
     const gm=new BABYLON.StandardMaterial('papiGlowM'+Math.random(),scene);gm.disableLighting=true;gm.emissiveColor=new BABYLON.Color3(1,.2,.1);gm.opacityTexture=window._apGlowTex||(window._apGlowTex=(()=>{const t=new BABYLON.DynamicTexture('apGlowT',{width:64,height:64},scene,false),c=t.getContext(),g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,255,255,.45)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,64,64);t.update();t.hasAlpha=true;return t;})());
     gm.backFaceCulling=false;gm.disableDepthWrite=true;gl2.material=gm;gl2.parent=root;gl2.position.set(px,1.65,pz+e*1.2);gl2.billboardMode=BABYLON.Mesh.BILLBOARDMODE_ALL;gl2.isPickable=false;gl2.applyFog=false;gl2.visibility=.0;
-    (window.apPapi=window.apPapi||[]).push({e,i,pm,pb,gm,gl:gl2,side:sideSign});
+    (window.apPapi=window.apPapi||[]).push({e,i,pm,pb,gm,gl:gl2});
   }
   box(W+30,.1,60,0,-.12,L/2+40,asph);box(W+30,.1,60,0,-.12,-L/2-40,asph);
   if(CUST&&typeof buildKSFO==='function'){try{buildKSFO(rw,code);}catch(e){console.error('KSFO build',e);}}
@@ -10186,7 +10186,7 @@ const _beamFade=(()=>{const t=new BABYLON.DynamicTexture('llBeamFadeT',{width:4,
       l.position.set(sx*5.5*kS,-1.3*kS,5*kS);l._glare.position.set(sx*5.5*kS,-1.3*kS,5.2*kS);l._glare.scaling.setAll(kS<.5?.5:1);
       l._cone.position.set(sx*5.5*kS,(-1.3-18)*kS,(5+175)*kS);l._cone.scaling.setAll(kS);
       l._coneInner.position.set(sx*5.5*kS,(-1.3-14)*kS,(5+140)*kS);l._coneInner.scaling.setAll(kS);
-      l.intensity=night?52*altRamp:(dim?20:7);l.range=night?3600:1600;l.angle=night?1.0:.78;l.exponent=night?1.4:2.0;
+      l.intensity=night?52*altRamp:(dim?20:7);l.range=night?3600:1600;l.angle=night?.34:(dim?.48:.62);l.exponent=night?4:(dim?3:2);
       l._cone.material.alpha=night?.05:.018;l._coneInner.material.alpha=night?.04:.015;
     });
     // nose-gear taxi light: on with the landing lights while the gear is down
@@ -10202,7 +10202,9 @@ const _beamFade=(()=>{const t=new BABYLON.DynamicTexture('llBeamFadeT',{width:4,
     const v=new BABYLON.Vector3(),fw=new BABYLON.Vector3(),qm=BABYLON.Matrix.Identity();
     scene.registerBeforeRender(()=>{
       const night=(typeof nightMode!=='undefined')?nightMode:false;
-      if(!(landingOn&&night)){pool.setEnabled(false);return;}
+      const wx=currentWeather||WEATHER.clear;
+      const dim=night||wx.fogD>.0009||currentTOD==='dusk';
+      if(!(landingOn&&dim)){pool.setEnabled(false);return;}
       plane.quat.toRotationMatrix(qm);BABYLON.Vector3.TransformNormalToRef(new BABYLON.Vector3(0,0,1),qm,fw);
       const dy=Math.tan(.16);let lo=0,hi=3000;
       const gy=t=>{const px=plane.pos.x+fw.x*t,pz=plane.pos.z+fw.z*t;return plane.pos.y+fw.y*t-dy*t-sampleSurface(px,pz);};
@@ -11332,21 +11334,22 @@ function xfUpdate(dt){
     for(const q of window.apPapi){let dz,hd,ay;
       if(q.w){const rx=plane.pos.x-q.w[0],rz=plane.pos.z-q.w[1];dz=rx*q.dir[0]+rz*q.dir[1];hd=Math.hypot(rx,rz);ay=plane.pos.y-runwayY-q.w[2];}
       else{const bp=q.pb.position;dz=(lp.z-bp.z)*q.e*-1;hd=Math.hypot(lp.x-bp.x,lp.z-bp.z);ay=lp.y-bp.y;}
-      let r=.12,gC=.1,b2=.08,k=.35;
-      if(dz>0&&hd<20000){
-        const ang=Math.atan2(ay-gearH,hd)*180/Math.PI,th=2.5+q.i*(1/3);
-        const t=Math.max(0,Math.min(1,(ang-(th-.08))/.16));
-        r=1.3;gC=.12+t*1.18;b2=.08+t*1.12;k=1;
-      }
       const lampGain=nt?1.35:1;
-      q.pm.emissiveColor.set(r*k*lampGain,gC*k*lampGain,b2*k*lampGain);
-      q.pm.diffuseColor.set(r*k,gC*k,b2*k);
+      let white=0,k=.35;
+      if(dz>0&&hd<20000){
+        const ang=Math.atan2(ay-gearH,hd)*180/Math.PI,threshold=2.5+q.i*(1/3);
+        const x=Math.max(0,Math.min(1,(ang-(threshold-.035))/.07));
+        white=x*x*(3-2*x);k=1;
+      }
+      const green=.012+white*.898,blue=.008+white*.772;
+      q.pm.emissiveColor.set(k*lampGain,k*green*lampGain,k*blue*lampGain);
+      q.pm.diffuseColor.set(k*.82,k*(.01+white*.73),k*(.006+white*.62));
       if(q.gm){
-        q.gm.emissiveColor.set(Math.min(1,r*k*lampGain),Math.min(1,gC*k*lampGain),Math.min(1,b2*k*lampGain));
+        q.gm.emissiveColor.set(1,green,blue);
         const inApproach=dz>0&&hd<20000;
         const rangeFade=1-Math.max(0,Math.min(1,(hd-12000)/8000));
-        q.gl.visibility=inApproach?(nt?.95:.58)*rangeFade*(.65+.35*k):0;
-        q.gl.scaling.setAll(Math.min(34,1+hd/550));
+        q.gl.visibility=inApproach?(nt?.8:.45)*rangeFade*(.75+.25*white):0;
+        q.gl.scaling.setAll(Math.min(28,1+hd/650));
       }}}
 }
 scene.registerBeforeRender(()=>{try{xfUpdate(Math.min(.05,engine.getDeltaTime()/1000));}catch(e){}});
@@ -12028,8 +12031,16 @@ scene.registerBeforeRender(()=>{
   updateTraffic(dt);
   updateCamera(dt);
 
-  if(rainPS&&rainPS.isStarted()){rainPS.emitter.copyFrom(camera.position);}
-  if(snowPS&&snowPS.isStarted()){snowPS.emitter.copyFrom(camera.position);}
+  // Keep ambient precipitation outside the cabin; cockpit weather is drawn on the windshield.
+  if(camMode===1){
+    if(rainPS&&rainPS.isStarted())rainPS.stop();
+    if(snowPS&&snowPS.isStarted())snowPS.stop();
+  }else{
+    if(rainPS&&currentWeather.rain>=1&&!rainPS.isStarted())rainPS.start();
+    if(snowPS&&currentWeather.snow>=1&&!snowPS.isStarted())snowPS.start();
+    if(rainPS&&rainPS.isStarted())rainPS.emitter.copyFrom(camera.position);
+    if(snowPS&&snowPS.isStarted())snowPS.emitter.copyFrom(camera.position);
+  }
 
   terrainCheckTimer-=dt;
   if(terrainCheckTimer<=0&&!plane.crashed){
@@ -18840,7 +18851,7 @@ scene.onBeforeRenderObservable.add(()=>{
   // ── Altitude alerter (approaching target alt) ─────────────
   const altAlertEl = document.createElement('div');
   altAlertEl.id = 'altAlert';
-  altAlertEl.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:600;background:rgba(255,140,0,.12);border:2px solid #f80;border-radius:10px;padding:8px 22px;font-family:monospace;font-size:16px;color:#ffa;text-align:center;display:none;pointer-events:none;text-shadow:0 0 8px #f80;';
+  altAlertEl.style.cssText = 'position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:600;background:rgba(255,140,0,.12);border:2px solid #f80;border-radius:10px;padding:8px 22px;font-family:monospace;font-size:16px;color:#ffa;text-align:center;display:none;pointer-events:none;text-shadow:0 0 8px #f80;';
   altAlertEl.textContent = '⚠ ALTITUDE';
   document.body.appendChild(altAlertEl);
 
