@@ -14,6 +14,7 @@ SkyDeck 737 · Pro is a browser-based flight simulator with a 3D cockpit, config
 - Use cockpit, chase, and other camera views; interact with cockpit controls and flight displays.
 - Pair a second device for live PFD, navigation, and engine/system displays, shown together or one at a time.
 - Practice with weather, icing, failures, emergency scenarios, AI traffic, and instant replay.
+- Connect a supported Wii Remote from desktop Chrome or Edge using the **Connect Wii Remote** button. Pair it in your computer's Bluetooth settings first by holding **1 + 2**; use HTTPS or `localhost` so WebHID is available. Wii Remote support is not available in most mobile browsers, and Windows may require a compatible Wii Remote HID driver.
 - Join multiplayer flights and use the ATC interface when connected to a running SkyDeck server.
 - Play on desktop or touch devices. Keyboard, mouse, gamepad, and supported Wii Remote controls are available.
 

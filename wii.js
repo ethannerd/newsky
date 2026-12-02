@@ -39,7 +39,7 @@
 
     connecting=true;
     if(btn){btn.disabled=true;btn.textContent='Connecting…';}
-    let selected=null,reportHandler=null,timer;
+    let selected=null,timer;
     try{
       // Start the chooser during the click gesture; loading the CDN module can take longer.
       const chooser=navigator.hid.requestDevice({
@@ -60,22 +60,22 @@
       await selected.open();
       device=selected;
       remote=new WiiRemote(selected);
-      remote.BtnListener=updateButtons;
+      let confirmInput;
+      const firstInput=new Promise(resolve=>{confirmInput=resolve;});
+      remote.BtnListener=buttons=>{
+        updateButtons(buttons);
+        if(confirmInput){confirmInput();confirmInput=null;}
+      };
       say('Wii Remote opened. Press a button to confirm input…');
 
-      await new Promise((resolve,reject)=>{
-        reportHandler=event=>{
-          if(event.reportId===0x30||event.reportId===0x31)resolve();
-        };
-        selected.addEventListener('inputreport',reportHandler);
-        timer=setTimeout(()=>reject(new Error('No button reports received.')),6000);
-      });
+      await Promise.race([
+        firstInput,
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('No button reports received.')),6000);})
+      ]);
       say('Wii Remote connected: '+(selected.productName||'Nintendo Wii Remote'));
     }catch(error){
       releaseAll();
       if(selected){
-        if(reportHandler)selected.removeEventListener('inputreport',reportHandler);
-        selected.oninputreport=null;
         if(selected.opened)await selected.close().catch(()=>{});
       }
       if(device===selected)device=null;
@@ -90,7 +90,6 @@
       }
     }finally{
       clearTimeout(timer);
-      if(reportHandler&&selected)selected.removeEventListener('inputreport',reportHandler);
       connecting=false;
       if(btn){btn.disabled=false;btn.textContent='Connect Wii Remote';}
     }

@@ -1925,7 +1925,15 @@ function makeRunwaySlab(rw,px,pz,idx){
   const sh=BABYLON.MeshBuilder.CreateGround('rwShoulder'+sfx,{width:rw.wid+18,height:rw.len+60,subdivisions:1},scene);
   sh.position.set(px,runwayY-0.18,pz);sh.rotation.y=Math.atan2(dirX,dirZ);sh.isPickable=false;
   const shM=new BABYLON.StandardMaterial('shM'+sfx,scene);
-  shM.diffuseColor=new BABYLON.Color3(.085,.09,.08);shM.specularColor=new BABYLON.Color3(0,0,0);
+  const shTex=new BABYLON.DynamicTexture('rwShoulderT'+sfx,{width:512,height:512},scene,true),sc=shTex.getContext();
+  sc.fillStyle='#292b2c';sc.fillRect(0,0,512,512);
+  for(let i=0;i<3200;i++){const v=(35+Math.random()*32)|0,size=.5+Math.random()*2;sc.fillStyle=`rgba(${v},${v},${v},${.12+Math.random()*.2})`;sc.fillRect(Math.random()*512,Math.random()*512,size,size);}
+  sc.strokeStyle='rgba(12,13,14,.32)';sc.lineWidth=2;
+  for(let x=0;x<=512;x+=128){sc.beginPath();sc.moveTo(x,0);sc.lineTo(x,512);sc.stroke();}
+  for(let y=64;y<=512;y+=128){sc.beginPath();sc.moveTo(0,y);sc.lineTo(512,y);sc.stroke();}
+  shTex.update(true);shTex.wrapU=shTex.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;
+  shTex.uScale=(rw.wid+18)/45;shTex.vScale=(rw.len+60)/45;shTex.anisotropicFilteringLevel=16;
+  shM.diffuseTexture=shTex;shM.diffuseColor=new BABYLON.Color3(.9,.9,.9);shM.specularColor=new BABYLON.Color3(.04,.04,.04);
   sh.material=shM;
 
   const g=BABYLON.MeshBuilder.CreateGround('runway'+sfx,{width:rw.wid,height:rw.len,subdivisions:2},scene);
@@ -9675,9 +9683,41 @@ function createRunway(code){
   const tx=W/2+85;
   const yl=mat([.95,.8,.1],[.4,.32,0]);
   if(!CUST){
-  box(24,.12,L*.9,tx,-.05,0,asph);
-  for(const z of [-L*.4,-L*.15,L*.15,L*.4]){box(tx-W/2,.12,24,W/2+(tx-W/2)/2,-.05,z,asph);box(.5,.14,24,W/2+30,-.03,z,yl);}
+  const taxiTex=new BABYLON.DynamicTexture('taxiSurfaceT'+code,{width:512,height:512},scene,true),tc=taxiTex.getContext();
+  tc.fillStyle='#35363a';tc.fillRect(0,0,512,512);
+  for(let i=0;i<4200;i++){const shade=(35+Math.random()*38)|0,size=.5+Math.random()*2.2;tc.fillStyle=`rgba(${shade},${shade},${shade+2},${.12+Math.random()*.2})`;tc.fillRect(Math.random()*512,Math.random()*512,size,size);}
+  tc.strokeStyle='rgba(12,13,15,.34)';tc.lineWidth=2;
+  for(let x=0;x<=512;x+=128){tc.beginPath();tc.moveTo(x,0);tc.lineTo(x,512);tc.stroke();}
+  for(let y=64;y<=512;y+=128){tc.beginPath();tc.moveTo(0,y);tc.lineTo(512,y);tc.stroke();}
+  for(let i=0;i<22;i++){const x=Math.random()*512,y=Math.random()*512;tc.strokeStyle='rgba(15,16,18,.28)';tc.lineWidth=1+Math.random()*2;
+    tc.beginPath();tc.moveTo(x,y);tc.lineTo(x+Math.random()*28-14,y+Math.random()*50);tc.stroke();}
+  taxiTex.update(true);taxiTex.wrapU=taxiTex.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;taxiTex.anisotropicFilteringLevel=16;
+  const taxiMat=new BABYLON.StandardMaterial('taxiSurfaceM'+code,scene);taxiMat.diffuseTexture=taxiTex;
+  taxiMat.diffuseColor=new BABYLON.Color3(.88,.89,.9);taxiMat.specularColor=new BABYLON.Color3(.08,.08,.08);taxiMat.specularPower=24;
+  const taxiGround=(name,w,d,x,z)=>{const p=BABYLON.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},scene);
+    const uvs=p.getVerticesData(BABYLON.VertexBuffer.UVKind);
+    for(let i=0;i<uvs.length;i+=2){uvs[i]*=w/40;uvs[i+1]*=d/40;}
+    p.updateVerticesData(BABYLON.VertexBuffer.UVKind,uvs);
+    p.position.set(x,.075,z);p.material=taxiMat;p.parent=root;p.isPickable=false;p.receiveShadows=true;return p;};
+  taxiGround('taxiParallel'+code,24,L*.9,tx,0);
+  const connectors=[-.4,-.15,.15,.4].map(f=>f*L);
+  for(const z of connectors){
+    taxiGround('taxiConnector'+code,tx-W/2,24,W/2+(tx-W/2)/2,z);
+    box(.5,.14,24,W/2+30,-.03,z,yl);
+    box(tx-W/2,.035,.5,(W/2+tx)/2,.095,z,yl);
+  }
   box(.5,.14,L*.9,tx,-.03,0,yl);
+  const edgePts=[];
+  for(let z=-L*.45;z<=L*.45;z+=30)for(const side of[-1,1])edgePts.push([tx+side*12.5,.18,z]);
+  for(const z of connectors)for(let x=W/2+12;x<=tx-12;x+=30)for(const side of[-1,1])edgePts.push([x,.18,z+side*12.5]);
+  if(edgePts.length){
+    const edge=BABYLON.MeshBuilder.CreateSphere('taxiEdgeLights'+code,{diameter:.28,segments:6},scene);
+    const edgeMat=new BABYLON.StandardMaterial('taxiEdgeLightsM'+code,scene);edgeMat.disableLighting=true;
+    edgeMat.emissiveColor=new BABYLON.Color3(.08,.25,1);edge.material=edgeMat;edge.parent=root;edge.isPickable=false;edge.applyFog=false;
+    edge.thinInstanceSetBuffer('matrix',new Float32Array(edgePts.flatMap(([x,y,z])=>[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1])),16,true);
+    edge.alwaysSelectAsActiveMesh=true;
+    const obs=scene.onBeforeRenderObservable.add(()=>{if(root.isDisposed()){scene.onBeforeRenderObservable.remove(obs);return;}edge.setEnabled(!!nightMode);});
+  }
   }
   const tz=-L*.12,tX=tx+300;
   window.apGeo={L,W,tx,root};
