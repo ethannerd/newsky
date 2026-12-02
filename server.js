@@ -250,7 +250,7 @@ const osmProxyCache = new Map();
 const osmProxyInFlight = new Map();
 
 async function queryOverpassMirrors(bboxStr) {
-  const query = `[out:json][timeout:8][maxsize:8000000];(way["building"](${bboxStr});way["building:part"](${bboxStr});way["aeroway"~"^(terminal|hangar|control_tower)$"](${bboxStr});way["man_made"="tower"](${bboxStr});relation["building"](${bboxStr}););out body geom qt;`;
+  const query = `[out:json][timeout:10][maxsize:12000000];(way["building"](${bboxStr});way["building:part"](${bboxStr});way["aeroway"~"^(terminal|hangar|control_tower)$"](${bboxStr});way["man_made"="tower"](${bboxStr});relation["building"](${bboxStr});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|service|living_street|track|road)$"](${bboxStr});way["power"~"^(line|minor_line)$"](${bboxStr}););out body geom qt;`;
   const attempts = OSM_ENDPOINTS.map(async (ep) => {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 8500);

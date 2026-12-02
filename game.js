@@ -588,7 +588,7 @@ const AIRPORT_RUNWAY_DATA={
 function configureAirportRunways(code){
   const rw=RUNWAYS[code],airport=LOCS[code],rows=AIRPORT_RUNWAY_DATA[code];
   if(!rw||!airport||!rows)return rw;
-  const latScale=111132,lonScale=111320*Math.cos(airport.lat*Math.PI/180);
+  const latScale=M_PER_DEG_LAT,lonScale=M_PER_DEG_LON;
   const layout=rows.map(([low,high,lengthFt,widthFt,lat1,lon1,lat2,lon2])=>{
     const ax=(lon1-airport.lon)*lonScale,az=-(lat1-airport.lat)*latScale;
     const bx=(lon2-airport.lon)*lonScale,bz=-(lat2-airport.lat)*latScale;
@@ -609,6 +609,7 @@ for (const icao of Object.keys(RUNWAYS)) {
 }
 
 let runwayMesh=null, runwayY=0, runwayHdgDeg=0, runwayLenM=0, runwayWidM=0,runwayCenterX=0,runwayCenterZ=0;
+const runwayLightMeshes=[];
 
 const WEATHER={
    clear:    {name:'CLEAR',      fogD:0.00008,fogC:[.18,.48,.88],sun:1.2,hemi:1.1,cloudB:1.0, cloudCount:0.6, rain:0, snow:0, wind:2,  gust:0.5,turb:0.15},
@@ -626,8 +627,8 @@ let M_PER_DEG_LAT=111132,M_PER_DEG_LON=111320*Math.cos(47.4647*Math.PI/180);
 
 const worldToLL=(x,z)=>({lat:CFG.origin.lat-z/M_PER_DEG_LAT,lon:CFG.origin.lon+x/M_PER_DEG_LON});
 const llToWorld=(lat,lon)=>({x:(lon-CFG.origin.lon)*M_PER_DEG_LON,z:-(lat-CFG.origin.lat)*M_PER_DEG_LAT});
-const CFG={origin:{lat:47.4647,lon:8.5492},terrainExtent:18000,terrainGrid:193,texSize:2048,
-  maxImageryTiles:72,maxHeightTiles:16,heightZoom:13,rebuildDist:3000,tileTimeout:12000};
+const CFG={origin:{lat:47.4647,lon:8.5492},terrainExtent:18000,terrainGrid:193,texSize:3072,
+  maxImageryTiles:120,maxHeightTiles:16,heightZoom:13,rebuildDist:3000,tileTimeout:12000};
 const lon2tx=(lon,z)=>(lon+180)/360*Math.pow(2,z);
 const lat2ty=(lat,z)=>{const r=lat*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z);};
 const tx2lon=(x,z)=>x/Math.pow(2,z)*360-180;
@@ -846,7 +847,7 @@ function sampleSurface(x,z){
     return th*(1-ab.w)+flat*ab.w;
   }
   /* treat the global ocean plane as the floor wherever terrain dips below it (open water) so water landings can be detected */
-  try{if(waterMesh && th<waterMesh.position.y)return waterMesh.position.y;}catch(e){}
+  try{if(waterMesh && th<waterMesh.position.y+waterWaveAt(x,z))return waterMesh.position.y+waterWaveAt(x,z);}catch(e){}
   return th;
 }
 
@@ -992,6 +993,7 @@ function applyEnvironment(){
   scene.imageProcessingConfiguration.exposure=t.exp;
   scene.environmentIntensity=currentTOD==='night'?.045:(currentTOD==='dusk'?.2:1);
   nightMode=(currentTOD==='night'||currentTOD==='dusk');
+  runwayLightMeshes.forEach(light=>light.setEnabled(nightMode));
   if(starField)starField.isVisible=currentTOD==='night';
   if(cloudMaterials.length)applyCloudTint();
   syncNightPostFx();
@@ -1923,7 +1925,7 @@ function makeRunwaySlab(rw,px,pz,idx){
   const sh=BABYLON.MeshBuilder.CreateGround('rwShoulder'+sfx,{width:rw.wid+18,height:rw.len+60,subdivisions:1},scene);
   sh.position.set(px,runwayY-0.18,pz);sh.rotation.y=Math.atan2(dirX,dirZ);sh.isPickable=false;
   const shM=new BABYLON.StandardMaterial('shM'+sfx,scene);
-  shM.diffuseColor=new BABYLON.Color3(.11,.12,.10);shM.specularColor=new BABYLON.Color3(0,0,0);
+  shM.diffuseColor=new BABYLON.Color3(.085,.09,.08);shM.specularColor=new BABYLON.Color3(0,0,0);
   sh.material=shM;
 
   const g=BABYLON.MeshBuilder.CreateGround('runway'+sfx,{width:rw.wid,height:rw.len,subdivisions:2},scene);
@@ -1959,15 +1961,32 @@ function makeRunwaySlab(rw,px,pz,idx){
 
   const m=new BABYLON.StandardMaterial('rwM'+sfx,scene);
   m.diffuseTexture=tex;m.specularColor=new BABYLON.Color3(.12,.12,.12);m.specularPower=18;
-  m.emissiveColor=new BABYLON.Color3(.18,.18,.19);m.backFaceCulling=false;
+  m.diffuseColor=new BABYLON.Color3(.82,.82,.84);
+  m.emissiveColor=new BABYLON.Color3(.055,.055,.06);m.backFaceCulling=false;
   if(idx){try{m.zOffset=-idx*2;m.zOffsetUnits=-idx*2;shM.zOffset=-idx;}catch(e){}}
   g.material=m;g.receiveShadows=true;
+  const edgeLights=BABYLON.MeshBuilder.CreateSphere('rwEdgeLights'+sfx,{diameter:.8,segments:6},scene);
+  const lightMat=new BABYLON.StandardMaterial('rwEdgeLightsM'+sfx,scene);
+  lightMat.disableLighting=true;lightMat.emissiveColor=new BABYLON.Color3(.82,.9,1);
+  edgeLights.material=lightMat;edgeLights.parent=g;edgeLights.position.y=.34;edgeLights.isPickable=false;
+  for(let z=-rw.len/2+35;z<rw.len/2-30;z+=60){
+    for(const side of [-1,1]){
+      edgeLights.thinInstanceAdd(BABYLON.Matrix.Compose(
+        new BABYLON.Vector3(1,.65,1),BABYLON.Quaternion.Identity(),
+        new BABYLON.Vector3(side*(rw.wid/2+2),0,z)
+      ));
+    }
+  }
+  edgeLights.thinInstanceBufferUpdated('matrix');
+  edgeLights.setEnabled(nightMode);
+  runwayLightMeshes.push(edgeLights);
   if(!window._rwMats)window._rwMats=[];
   window._rwMats.push(m);
   return{ground:g,shoulder:sh};
 }
 function createRunway_BASE_(code){
   window._rwMats=[];
+  runwayLightMeshes.length=0;
   if(runwayMesh){runwayMesh.dispose();runwayMesh=null;}
   const oldSh=scene.getMeshByName('rwShoulder'); if(oldSh)oldSh.dispose();
   ksExtraMeshes.forEach(m=>{try{m.dispose();}catch(e){}});ksExtraMeshes=[];
@@ -4583,7 +4602,7 @@ function physicsStep(dt){
 
     const noGear = !gearReallyDown;
     let isWaterContact=false;
-    try{isWaterContact = !!waterMesh && Math.abs(gh-waterMesh.position.y)<0.01;}catch(e){}
+    try{isWaterContact = !!waterMesh && sampleTerrain(plane.pos.x,plane.pos.z)<waterMesh.position.y+waterWaveAt(plane.pos.x,plane.pos.z);}catch(e){}
     const hardNoGear = noGear && sink > 6.0 && !isWaterContact;
     const reallyHard = sink > 24.0;
     const inverted = Math.abs(bankDeg) > 90; // upside-down
@@ -5506,6 +5525,10 @@ function drawPFD(ctx,W,H,hdg,pitch,bank,side){
   ctx.fillText('RA '+(DV.agl==null?'---':Math.round(DV.agl)+' FT'),u*2,H-u*1.5);
   ctx.textAlign='right';ctx.fillStyle=plane.gearPos>.9?'#3ce086':'#d7e6f0';
   ctx.fillText('FL '+FLAPS[plane.flaps].name+'  GEAR '+(plane.gearPos>.9?'DN':'UP'),W-u*2,H-u*1.5);
+  const windKts=Math.round(windVec.length()*1.94384);
+  const windFrom=(Math.atan2(-windVec.x,windVec.z)*180/Math.PI+360)%360;
+  ctx.textAlign='center';ctx.fillStyle='#55d9e8';ctx.font='bold '+(u*2.7)+'px monospace';
+  ctx.fillText('WIND '+String(Math.round(windFrom)).padStart(3,'0')+'/'+String(windKts).padStart(2,'0'),cx,H-u*1.5);
   {const F=DV.flags,flag=(t,x,y)=>{ctx.fillStyle='#000';ctx.fillRect(x-u*7,y-u*5,u*14,u*6.6);ctx.fillStyle='#ff3030';ctx.font='bold '+(u*4.6)+'px monospace';ctx.textAlign='center';ctx.fillText(t,x,y);};
    if(F.spd)flag('SPD',sx+sw/2,ay-ah+u*8);if(F.alt)flag('ALT',ax0+aw2/2,ay-ah+u*8);
    if(F.att)flag('ATT',cx,ay-u*14);if(F.hdg)flag('HDG',cx+u*17,hy-u*3.8);}
@@ -6614,7 +6637,7 @@ const idxArr=(()=>{const a=new Uint32Array((N-1)*(N-1)*6);let p=0;
 
 let terrainTex=new BABYLON.DynamicTexture('terrainTex',{width:CFG.texSize,height:CFG.texSize},scene,true);
 terrainTex.wrapU=BABYLON.Texture.CLAMP_ADDRESSMODE;terrainTex.wrapV=BABYLON.Texture.CLAMP_ADDRESSMODE;
-terrainTex.anisotropicFilteringLevel=4;
+terrainTex.anisotropicFilteringLevel=16;
 const terrainMat=new BABYLON.PBRMaterial('terrainMat',scene);
 terrainMat.albedoTexture=terrainTex;terrainMat.metallic=0;terrainMat.roughness=1;
 terrainMat.specularIntensity=.06;terrainMat.backFaceCulling=false;
@@ -6818,6 +6841,10 @@ async function rebuildTerrainAsync(cx,cz){
 }
 
 let waterMesh=null;
+function waterWaveAt(x,z){
+  const t=performance.now()/1000,wind=Math.max(0,Math.min(1,(currentWeather&&currentWeather.wind||4)/22));
+  return(Math.sin(x*.012+z*.004+t*.65)+.45*Math.sin(z*.016-x*.003-t*.52))*(.12+wind*.52);
+}
 function makeWaterBumpTex(){
   const S=256;
   const dt=new BABYLON.DynamicTexture('waterBump',{width:S,height:S},scene,false);
@@ -6835,7 +6862,7 @@ function makeWaterBumpTex(){
 }
 function createWater(){
   if(waterMesh)return;
-  waterMesh=BABYLON.MeshBuilder.CreateGround('water',{width:260000,height:260000,subdivisions:2},scene);
+  waterMesh=BABYLON.MeshBuilder.CreateGround('water',{width:12000,height:12000,subdivisions:192},scene);
   waterMesh.isPickable=false;waterMesh.position.y=-2.5;
   const m=new BABYLON.PBRMaterial('waterFB',scene);
   m.albedoColor=new BABYLON.Color3(.025,.14,.17);m.metallic=.85;m.roughness=.16;m.environmentIntensity=1.35;
@@ -6879,9 +6906,9 @@ function createClouds(){
   const texB=makeCloudTex(13,1.4);
   const texC=makeCloudTex(23,1.8);
   const layers=[
-    {count:16,minY:2400,maxY:3400,minSize:2200,maxSize:4800,tex:texA},
-    {count:14,minY:3600,maxY:5000,minSize:2800,maxSize:6000,tex:texB},
-    {count:10,minY:5600,maxY:7600,minSize:3500,maxSize:7500,tex:texC}
+    {count:16,minY:2400,maxY:3400,minSize:2600,maxSize:5400,tex:texA},
+    {count:14,minY:3600,maxY:5000,minSize:3300,maxSize:6700,tex:texB},
+    {count:10,minY:5600,maxY:7600,minSize:4000,maxSize:8200,tex:texC}
   ];
   for(let L=0;L<layers.length;L++){
     const cfg=layers[L];
@@ -6928,20 +6955,32 @@ let rainPS=null, snowPS=null,weatherVisualObserver=null;
 let lightningTimer=0,lightningFlash=0,lightningNext=0;
 function setupPrecipitation(){
   if(!rainPS){
-    rainPS=new BABYLON.ParticleSystem('rain',1200,scene);
-    rainPS.particleTexture=new BABYLON.Texture('https://assets.babylonjs.com/textures/flare.png',scene);
+    rainPS=new BABYLON.ParticleSystem('rain',1800,scene);
+    const rainTex=new BABYLON.DynamicTexture('rainStreakT',{width:16,height:64},scene,false);
+    const rainCtx=rainTex.getContext(),rainImage=rainCtx.createImageData(16,64);
+    for(let y=0;y<64;y++){
+      const fade=Math.pow(Math.sin(Math.PI*y/63),.65);
+      for(let x=0;x<16;x++){
+        const edge=Math.max(0,1-Math.abs(x-7.5)/5);
+        const o=(y*16+x)*4;
+        rainImage.data[o]=220;rainImage.data[o+1]=235;rainImage.data[o+2]=255;
+        rainImage.data[o+3]=Math.round(235*fade*edge);
+      }
+    }
+    rainCtx.putImageData(rainImage,0,0);rainTex.hasAlpha=true;rainTex.update(false);
+    rainPS.particleTexture=rainTex;
     rainPS.emitter=new BABYLON.Vector3(0,0,0);
     rainPS.minEmitBox=new BABYLON.Vector3(-55,-5,-55);
     rainPS.maxEmitBox=new BABYLON.Vector3(55,14,55);
-    rainPS.color1=new BABYLON.Color4(.7,.75,.85,.6);
-    rainPS.color2=new BABYLON.Color4(.6,.65,.8,.5);
+    rainPS.color1=new BABYLON.Color4(.78,.86,1,.72);
+    rainPS.color2=new BABYLON.Color4(.62,.74,.92,.6);
     rainPS.colorDead=new BABYLON.Color4(.5,.55,.7,0);
-    rainPS.minSize=.08;rainPS.maxSize=.18;
-    rainPS.minLifeTime=.55;rainPS.maxLifeTime=.9;
-    rainPS.emitRate=800;
-    rainPS.gravity=new BABYLON.Vector3(-2,-55,-2);
-    rainPS.direction1=new BABYLON.Vector3(-1,-25,-1);
-    rainPS.direction2=new BABYLON.Vector3(1,-20,1);
+    rainPS.minSize=.16;rainPS.maxSize=.3;
+    rainPS.minLifeTime=.45;rainPS.maxLifeTime=.8;
+    rainPS.emitRate=1000;
+    rainPS.gravity=new BABYLON.Vector3(0,-58,0);
+    rainPS.direction1=new BABYLON.Vector3(-1,-34,-1);
+    rainPS.direction2=new BABYLON.Vector3(1,-28,1);
     rainPS.minEmitPower=1;rainPS.maxEmitPower=2;
     rainPS.blendMode=BABYLON.ParticleSystem.BLENDMODE_STANDARD;
     rainPS.start();rainPS.stop();
@@ -7009,7 +7048,7 @@ function applyWeatherVisuals(){
   setupPrecipitation();
   if(!rainPS||!snowPS)return;
   if(currentWeather.rain>=1){
-    rainPS.emitRate=(currentWeather.rain>=2?850:500)*[.32,.55,.78,1][graphicsQualityLevel];
+    rainPS.emitRate=(currentWeather.rain>=2?1100:650)*[.32,.55,.78,1][graphicsQualityLevel];
     if(!rainPS.isStarted())rainPS.start();
   } else { if(rainPS.isStarted())rainPS.stop(); }
   if(currentWeather.snow>=1){
@@ -7813,11 +7852,12 @@ function updateTraffic(dt){
 const cityMeshes=[];
 let roofMesh=null,treeMesh=null,trunkMesh=null,osmBuildRequest=0,lastOsmErrorAt=0;
 const osmCache=new Map();
+const osmTransportCache=new Map();
 window.BKF=[];window.bkMeshes=[];
 window._rtMesh=null;
 
 /* --- Real Satellite Buffer Sampler (captures 192x192 pixel sample of terrainTex) --- */
-const _satSampler={data:null,w:192,h:192,cx:0,cz:0,ext:18000,ready:false,cv:null,ctx:null};
+const _satSampler={data:null,w:512,h:512,cx:0,cz:0,ext:18000,ready:false,cv:null,ctx:null};
 window._updateSatSampler=(offCanvas,cx,cz,drawn)=>{
   try{
     if(!drawn||imagerySource==='osm')return;
@@ -7829,6 +7869,10 @@ window._updateSatSampler=(offCanvas,cx,cz,drawn)=>{
     _satSampler.ctx.drawImage(offCanvas,0,0,_satSampler.w,_satSampler.h);
     _satSampler.data=_satSampler.ctx.getImageData(0,0,_satSampler.w,_satSampler.h).data;
     _satSampler.cx=cx;_satSampler.cz=cz;_satSampler.ext=CFG.terrainExtent;_satSampler.ready=true;
+    if(!_satSampler._cityRefreshDone){
+      _satSampler._cityRefreshDone=true;
+      setTimeout(()=>{clearCityMeshes();streamOsmTiles(plane.pos.x,plane.pos.z);},0);
+    }
   }catch(e){}
 };
 function sampleSatColor(wx,wz){
@@ -7955,6 +7999,22 @@ const OSM_FACADE_MATS=(()=>{
   };
   return {glass:mkTex('glass'),comm:mkTex('comm'),res:mkTex('res'),ind:mkTex('ind')};
 })();
+const osmRoadMaterial=new BABYLON.PBRMaterial('osmRoadM',scene);
+osmRoadMaterial.albedoColor=new BABYLON.Color3(0.82,0.82,0.8);
+osmRoadMaterial.metallic=0;
+osmRoadMaterial.roughness=0.96;
+osmRoadMaterial.specularIntensity=0.025;
+const osmPowerMaterial=new BABYLON.StandardMaterial('osmPowerM',scene);
+osmPowerMaterial.diffuseColor=new BABYLON.Color3(0.19,0.18,0.16);
+osmPowerMaterial.emissiveColor=new BABYLON.Color3(0.025,0.023,0.02);
+const osmPoleMaterial=new BABYLON.StandardMaterial('osmPoleM',scene);
+osmPoleMaterial.diffuseColor=new BABYLON.Color3(0.34,0.27,0.19);
+const osmTreeMaterials=[
+  new BABYLON.StandardMaterial('osmTreeDeepM',scene),
+  new BABYLON.StandardMaterial('osmTreeLightM',scene)
+];
+osmTreeMaterials[0].diffuseColor=new BABYLON.Color3(0.13,0.28,0.12);
+osmTreeMaterials[1].diffuseColor=new BABYLON.Color3(0.24,0.38,0.16);
 setInterval(()=>{
   const e=currentTOD==='night'?0.92:(currentTOD==='dusk'?0.48:(currentTOD==='golden'?0.16:0.02));
   for(const m of Object.values(OSM_FACADE_MATS))m.emissiveColor.set(e,e,e);
@@ -8155,7 +8215,7 @@ async function fetchOsmBuildings(bounds){
   try{
     if(osmCache.has(key))return osmCache.get(key);
     const now=Date.now();
-    const query=`[out:json][timeout:8][maxsize:6000000];(way["building"](${bbox});way["building:part"](${bbox});way["aeroway"~"^(terminal|hangar|control_tower)$"](${bbox});way["man_made"="tower"](${bbox});relation["building"](${bbox}););out body geom qt;`;
+    const query=`[out:json][timeout:10][maxsize:10000000];(way["building"](${bbox});way["building:part"](${bbox});way["aeroway"~"^(terminal|hangar|control_tower)$"](${bbox});way["man_made"="tower"](${bbox});relation["building"](${bbox});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|service|living_street|track|road)$"](${bbox});way["power"~"^(line|minor_line)$"](${bbox}););out body geom qt;`;
     for(const endpoint of OSM_OVERPASS_ENDPOINTS){
       const cool=_osmEpCooldown.get(endpoint)||0;
       if(now-cool<60000)continue;
@@ -8179,6 +8239,47 @@ async function fetchOsmBuildings(bounds){
   }
 
   // 3. No data reachable: show no buildings rather than an invented grid of boxes
+  return [];
+}
+async function fetchOsmTransport(bounds){
+  const key=Object.values(bounds).map(v=>v.toFixed(4)).join(',');
+  if(osmTransportCache.has(key))return osmTransportCache.get(key);
+  const bbox=[bounds.south.toFixed(5),bounds.west.toFixed(5),bounds.north.toFixed(5),bounds.east.toFixed(5)].join(',');
+  const transport=elements=>elements.filter(e=>e&&e.type==='way'&&Array.isArray(e.geometry)&&e.geometry.length>1&&e.tags&&
+    (e.tags.highway||e.tags.power==='line'||e.tags.power==='minor_line'));
+  try{
+    const resp=await fetch('/api/osm-buildings?bbox='+encodeURIComponent(bbox));
+    if(resp.ok){
+      const data=await resp.json();
+      if(Array.isArray(data.elements)&&!data.unavailable){
+        const found=transport(data.elements);osmTransportCache.set(key,found);
+        if(osmTransportCache.size>120)osmTransportCache.delete(osmTransportCache.keys().next().value);
+        return found;
+      }
+    }
+  }catch(_){}
+  const query=`[out:json][timeout:10][maxsize:6000000];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link|residential|unclassified|service|living_street|track|road)$"](${bbox});way["power"~"^(line|minor_line)$"](${bbox}););out body geom qt;`;
+  await osmAcquireSlot();
+  try{
+    const now=Date.now();
+    for(const endpoint of OSM_OVERPASS_ENDPOINTS){
+      if(now-(_osmEpCooldown.get(endpoint)||0)<60000)continue;
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10500);
+      try{
+        const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},
+          body:new URLSearchParams({data:query}),signal:controller.signal});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        const data=await response.json();
+        if(Array.isArray(data.elements)){
+          const found=transport(data.elements);osmTransportCache.set(key,found);
+          if(osmTransportCache.size>120)osmTransportCache.delete(osmTransportCache.keys().next().value);
+          return found;
+        }
+      }catch(_err){_osmEpCooldown.set(endpoint,now);}
+      finally{clearTimeout(timer);}
+    }
+  }finally{osmReleaseSlot();}
+  osmTransportCache.set(key,[]);
   return [];
 }
 function osmParseColor(raw){
@@ -8331,10 +8432,11 @@ function syncCityMeshesList(){
   }
 }
 
-async function createOsmBuildingMeshesAsync(elements,cx,cz,tokenCheck){
+async function createOsmBuildingMeshesAsync(elements,cx,cz,tokenCheck,transport=[],tileBounds=null){
   const E=CFG.terrainExtent,batchLimit=450;
   const emptyBuf=()=>({positions:[],colors:[],uvs:[],indices:[]});
   let roofBuf=emptyBuf();
+  let roadBuf=emptyBuf();
   let wallBufs={glass:emptyBuf(),comm:emptyBuf(),res:emptyBuf(),ind:emptyBuf()};
   let chunkIdx=0,buildingsInChunk=0,accepted=0;
   const created=[];
@@ -8346,8 +8448,11 @@ async function createOsmBuildingMeshesAsync(elements,cx,cz,tokenCheck){
       const wm=makeCityChunkMesh('osmWall_'+k+'_'+chunkIdx,wallBufs[k],OSM_FACADE_MATS[k],cx,cz);
       if(wm)created.push(wm);
     }
+    const road=makeCityChunkMesh('osmRoad_'+chunkIdx,roadBuf,osmRoadMaterial,cx,cz);
+    if(road)created.push(road);
     chunkIdx++;buildingsInChunk=0;
     roofBuf=emptyBuf();
+    roadBuf=emptyBuf();
     wallBufs={glass:emptyBuf(),comm:emptyBuf(),res:emptyBuf(),ind:emptyBuf()};
   };
 
@@ -8455,6 +8560,7 @@ async function createOsmBuildingMeshesAsync(elements,cx,cz,tokenCheck){
     if(!element||!element.tags)continue;
     const tags=element.tags;
     if(tags.building==='no'||tags.building==='construction')continue;
+    if(!tags.building&&!tags['building:part']&&!['terminal','hangar','control_tower'].includes(tags.aeroway)&&tags.man_made!=='tower')continue;
 
     let rawGeoms=[];
     if(element.type==='way'&&Array.isArray(element.geometry)&&element.geometry.length>=3){
@@ -8557,7 +8663,127 @@ async function createOsmBuildingMeshesAsync(elements,cx,cz,tokenCheck){
       if(tokenCheck&&!tokenCheck())return {meshes:created,count:accepted,aborted:true};
     }
   }
+  const roadWidths={motorway:17,trunk:14,primary:11,secondary:9,tertiary:7,motorway_link:8,trunk_link:7,primary_link:6,secondary_link:5,tertiary_link:4,residential:5.2,unclassified:5.2,living_street:4.5,service:3.5,track:2.8};
+  const poleMap=new Map(),wireLines=[];
+  for(const way of transport){
+    if(tokenCheck&&!tokenCheck())return {meshes:created,count:accepted,aborted:true};
+    const tags=way.tags||{};
+    if(tags.highway){
+      const pts=[];
+      for(const node of way.geometry||[]){
+        if(!Number.isFinite(node.lat)||!Number.isFinite(node.lon))continue;
+        pts.push(llToWorld(node.lat,node.lon));
+      }
+      const widthTag=parseFloat(tags.width);
+      const width=Number.isFinite(widthTag)?BABYLON.Scalar.Clamp(widthTag,2,24):(roadWidths[tags.highway]||4);
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],b=pts[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+        if(len<5||len>1200)continue;
+        const mx=(a.x+b.x)*0.5,mz=(a.z+b.z)*0.5;
+        if(window._noGen&&window._noGen(mx,mz))continue;
+        const fromRunway=(x,z)=>{
+          const dx=x-runwayCenterX,dz=z-runwayCenterZ,hdg=runwayHdgDeg*Math.PI/180;
+          const along=dx*Math.sin(hdg)+dz*Math.cos(hdg),across=dx*Math.cos(hdg)-dz*Math.sin(hdg);
+          return runwayLenM>0&&Math.abs(along)<runwayLenM/2+100&&Math.abs(across)<runwayWidM/2+45;
+        };
+        if(fromRunway(mx,mz))continue;
+        const px=-dz/len*width*0.5,pz=dx/len*width*0.5;
+        const steps=Math.max(1,Math.ceil(len/24)),shade=tags.highway==='track'?[0.50,0.46,0.37]:[0.29,0.30,0.30];
+        for(let s=0;s<steps;s++){
+          const t0=s/steps,t1=(s+1)/steps;
+          const x0=a.x+dx*t0,z0=a.z+dz*t0,x1=a.x+dx*t1,z1=a.z+dz*t1;
+          const g0=sampleTerrain(x0,z0),g1=sampleTerrain(x1,z1);
+          if(!Number.isFinite(g0)||!Number.isFinite(g1))continue;
+          const idx=roadBuf.positions.length/3,verts=[[x0+px,g0+0.13,z0+pz],[x0-px,g0+0.13,z0-pz],[x1+px,g1+0.13,z1+pz],[x1-px,g1+0.13,z1-pz]];
+          for(let v=0;v<verts.length;v++){
+            const p=verts[v];roadBuf.positions.push(p[0]-cx,p[1],p[2]-cz);
+            roadBuf.uvs.push((s+(v<2?0:1))*24/12,v%2);
+            const variation=v===0||v===2?1.06:0.94;
+            roadBuf.colors.push(shade[0]*variation,shade[1]*variation,shade[2]*variation,1);
+          }
+          roadBuf.indices.push(idx,idx+1,idx+2,idx+1,idx+3,idx+2);
+        }
+      }
+    }else if(tags.power==='line'||tags.power==='minor_line'){
+      const pts=[];
+      for(const node of way.geometry||[]){
+        if(!Number.isFinite(node.lat)||!Number.isFinite(node.lon))continue;
+        pts.push(llToWorld(node.lat,node.lon));
+      }
+      for(let i=1;i<pts.length;i++){
+        const a=pts[i-1],b=pts[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+        if(len<12||len>1800)continue;
+        const mid={x:(a.x+b.x)*0.5,z:(a.z+b.z)*0.5};
+        if((window._noGen&&window._noGen(mid.x,mid.z))||(runwayLenM>0&&Math.hypot(mid.x-runwayCenterX,mid.z-runwayCenterZ)<runwayWidM*2+80))continue;
+        const angle=Math.atan2(dx,dz);
+        for(let poleD=0;poleD<len;poleD+=65){
+          const t=poleD/len,x=a.x+dx*t,z=a.z+dz*t;
+          const key=Math.round(x/35)+','+Math.round(z/35);
+          const ground=sampleTerrain(x,z);
+          if(Number.isFinite(ground)&&!poleMap.has(key))poleMap.set(key,{x,z,y:ground,angle});
+        }
+        const steps=Math.max(2,Math.ceil(len/24));
+        for(let wire=-1;wire<=1;wire++){
+          const ox=Math.cos(angle)*wire*1.35,oz=-Math.sin(angle)*wire*1.35,line=[];
+          for(let s=0;s<=steps;s++){
+            const t=s/steps,x=a.x+dx*t,z=a.z+dz*t;
+            const ground=sampleTerrain(x,z);
+            if(!Number.isFinite(ground))continue;
+            line.push(new BABYLON.Vector3(x+ox,ground+9-Math.sin(Math.PI*t)*Math.min(2.4,len*0.012),z+oz));
+          }
+          if(line.length>1)wireLines.push(line);
+        }
+      }
+    }
+  }
+  function addThinInstances(name,geometry,mat,items,matrixFor){
+    if(!items.length)return;
+    const mesh=geometry(),matrices=new Float32Array(items.length*16);
+    for(let i=0;i<items.length;i++)matrixFor(items[i]).copyToArray(matrices,i*16);
+    mesh.name=name;mesh.material=mat;mesh.thinInstanceSetBuffer('matrix',matrices,16,true);
+    mesh.isPickable=false;mesh._has=true;mesh.setEnabled(cityOn);mesh.doNotSyncBoundingInfo=true;
+    mesh.alwaysSelectAsActiveMesh=true;created.push(mesh);
+  }
   flush();
+  if(poleMap.size){
+    const poles=[...poleMap.values()];
+    addThinInstances('osmPowerPoles',()=>BABYLON.MeshBuilder.CreateCylinder('osmPowerPole',{height:1,diameterTop:0.16,diameterBottom:0.24,tessellation:5},scene),osmPoleMaterial,poles,p=>
+      BABYLON.Matrix.Compose(new BABYLON.Vector3(1,9,1),BABYLON.Quaternion.Identity(),new BABYLON.Vector3(p.x,p.y+4.5,p.z)));
+    addThinInstances('osmPowerArms',()=>BABYLON.MeshBuilder.CreateBox('osmPowerArm',{size:1},scene),osmPoleMaterial,poles,p=>
+      BABYLON.Matrix.Compose(new BABYLON.Vector3(3.2,0.12,0.12),BABYLON.Quaternion.RotationYawPitchRoll(p.angle,0,0),new BABYLON.Vector3(p.x,p.y+7.5,p.z)));
+  }
+  if(wireLines.length){
+    const wires=BABYLON.MeshBuilder.CreateLineSystem('osmPowerWires',{lines:wireLines},scene);
+    wires.color=new BABYLON.Color3(0.18,0.17,0.15);wires.material=osmPowerMaterial;
+    wires.isPickable=false;wires._has=true;wires.setEnabled(cityOn);created.push(wires);
+  }
+  if(tileBounds&&_satSampler.ready){
+    const sw=llToWorld(tileBounds.south,tileBounds.west),ne=llToWorld(tileBounds.north,tileBounds.east);
+    const minX=Math.min(sw.x,ne.x),maxX=Math.max(sw.x,ne.x),minZ=Math.min(sw.z,ne.z),maxZ=Math.max(sw.z,ne.z);
+    const light=(window._gq|0)===0||isTouchDev,candidates=light?100:((window._gq|0)>=3?520:260);
+    let seed=(Math.floor(cx*13.7)^Math.floor(cz*19.3)^0x4f1bbcdc)>>>0;
+    const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    const trees=[];
+    for(let i=0;i<candidates;i++){
+      const x=minX+random()*(maxX-minX),z=minZ+random()*(maxZ-minZ);
+      if(window._noGen&&window._noGen(x,z))continue;
+      const dx=x-runwayCenterX,dz=z-runwayCenterZ,hdg=runwayHdgDeg*Math.PI/180;
+      if(runwayLenM>0&&Math.abs(dx*Math.sin(hdg)+dz*Math.cos(hdg))<runwayLenM/2+120&&Math.abs(dx*Math.cos(hdg)-dz*Math.sin(hdg))<runwayWidM/2+70)continue;
+      const sat=sampleSatColor(x,z),ground=sampleTerrain(x,z);
+      if(!sat||!Number.isFinite(ground)||ground<1||sat[1]<0.16||sat[1]<sat[0]*1.04||sat[1]<sat[2]*0.92)continue;
+      const height=3.5+random()*5.5,width=2.2+random()*3.2;
+      trees.push({x,y:ground,z,height,width,type:random()<0.65?0:1});
+    }
+    const trunk=trees.map(t=>t),canopies=[trees.filter(t=>t.type===0),trees.filter(t=>t.type===1)];
+    addThinInstances('osmTreeTrunks',()=>BABYLON.MeshBuilder.CreateCylinder('osmTreeTrunk',{height:1,diameterTop:0.12,diameterBottom:0.3,tessellation:5},scene),osmPoleMaterial,trunk,t=>
+      BABYLON.Matrix.Compose(new BABYLON.Vector3(1,t.height*0.72,1),BABYLON.Quaternion.Identity(),new BABYLON.Vector3(t.x,t.y+t.height*0.36,t.z)));
+    for(let type=0;type<2;type++){
+      addThinInstances('osmTreeCanopy'+type,()=>type===0?
+        BABYLON.MeshBuilder.CreateCylinder('osmTreeCone',{height:1,diameterTop:0,diameterBottom:1,tessellation:6},scene):
+        BABYLON.MeshBuilder.CreateSphere('osmTreeSphere',{segments:5,diameter:1},scene),osmTreeMaterials[type],canopies[type],t=>
+        BABYLON.Matrix.Compose(new BABYLON.Vector3(t.width,t.height*0.72,t.width),BABYLON.Quaternion.Identity(),new BABYLON.Vector3(t.x,t.y+t.height*0.76,t.z)));
+    }
+  }
   return {meshes:created,count:accepted,aborted:false};
 }
 
@@ -8622,13 +8848,13 @@ function streamOsmTiles(cx,cz){
   for(const cand of candidates){
     osmTileInFlight.add(cand.tKey);
     const bounds=osmTileBounds(cand.ilat,cand.ilon,dLon);
-    fetchOsmBuildings(bounds).then(async elements=>{
+    Promise.all([fetchOsmBuildings(bounds),fetchOsmTransport(bounds)]).then(async ([elements,transport])=>{
       if(reqToken!==osmBuildRequest||oKey!==osmOriginKey)return;
-      if(!elements||!elements.length){
+      if((!elements||!elements.length)&&(!transport||!transport.length)){
         osmTileMeshes.set(cand.tKey,{meshes:[],cx:cand.w.x,cz:cand.w.z,originKey:oKey});
         return;
       }
-      const res=await createOsmBuildingMeshesAsync(elements,cand.w.x,cand.w.z,()=>reqToken===osmBuildRequest&&oKey===osmOriginKey);
+      const res=await createOsmBuildingMeshesAsync(elements||[],cand.w.x,cand.w.z,()=>reqToken===osmBuildRequest&&oKey===osmOriginKey,transport||[],bounds);
       if(res.aborted||reqToken!==osmBuildRequest||oKey!==osmOriginKey){
         disposeOsmMeshes(res.meshes);
         return;
@@ -12005,9 +12231,9 @@ startBtn.addEventListener('click',async()=>{
   // --- RESOLUTION SETTINGS ---
   const RES_SETTINGS = {
     low:   { tex: 1024, tiles: 24,   zoom: 15 },
-    med:   { tex: 2048, tiles: 48,   zoom: 16 },
-    high:  { tex: 4096, tiles: 256,  zoom: 18 },
-    ultra: { tex: 4096, tiles: 484,  zoom: 19 }
+    med:   { tex: 3072, tiles: 120,  zoom: 17 },
+    high:  { tex: 4096, tiles: 324,  zoom: 18 },
+    ultra: { tex: 4096, tiles: 900,  zoom: 19 }
 };
   const resSelect = document.getElementById('resSelect');
   if(isTouchDev&&resSelect){resSelect.value='low';resSelect.title='Fast touch-device preset';}
@@ -12024,7 +12250,7 @@ startBtn.addEventListener('click',async()=>{
       terrainTex = new BABYLON.DynamicTexture('terrainTex', {width: CFG.texSize, height: CFG.texSize}, scene, true);
       terrainTex.wrapU = BABYLON.Texture.CLAMP_ADDRESSMODE;
       terrainTex.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE;
-      terrainTex.anisotropicFilteringLevel = 4;
+      terrainTex.anisotropicFilteringLevel = 16;
       terrainMat.albedoTexture = terrainTex;
       try{if(window._syncOsmRoofTex)window._syncOsmRoofTex();}catch(e){}
   }
@@ -14092,7 +14318,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         for(let i=0;i<14;i++){const x=S/2+(Math.random()-.5)*S*.42,y=S/2+(Math.random()-.5)*S*.42,r=S*(.16+Math.random()*.16);
           const g=c.createRadialGradient(x,y,1,x,y,r);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(.6,'rgba(255,255,255,.25)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,S,S);}});
       cloudRoot.getChildMeshes().forEach(m=>m.isVisible=false);
-      const NCL=HQ?24:12,PER=HQ?8:4,TILE=46000;
+      const NCL=HQ?30:18,PER=HQ?10:4,TILE=46000;
       const sps=new BABYLON.SolidParticleSystem('cumulus',scene,{updatable:true,isPickable:false});
       const q=BABYLON.MeshBuilder.CreatePlane('cuq',{size:1},scene);
       sps.billboard=true;sps.addShape(q,NCL*PER);q.dispose();
@@ -14101,9 +14327,9 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
       mat.emissiveColor=new BABYLON.Color3(1,1,1);mat.backFaceCulling=false;mat.alphaMode=BABYLON.Engine.ALPHA_COMBINE;mat.fogEnabled=true;
       cm.material=mat;cm.alwaysSelectAsActiveMesh=true;cm.isPickable=false;
       const bands=[
-        {name:'low',minY:1700,maxY:3400,minW:550,maxW:1450},
-        {name:'mid',minY:3900,maxY:6100,minW:900,maxW:2100},
-        {name:'high',minY:7200,maxY:9400,minW:1350,maxW:2850}
+        {name:'low',minY:1700,maxY:3400,minW:750,maxW:1750},
+        {name:'mid',minY:3900,maxY:6100,minW:1150,maxW:2500},
+        {name:'high',minY:7200,maxY:9400,minW:1550,maxW:3200}
       ];
       const PER_BAND=NCL/bands.length,C=[];
       bands.forEach(b=>{for(let i=0;i<PER_BAND;i++)C.push({
@@ -14141,6 +14367,8 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
           p.color.r=Math.min(1,l*(1.05+.12*rim));
           p.color.g=Math.min(1,l*(.86+.10*rim));
           p.color.b=Math.min(1,l*(.72+.12*(1-rim)));
+        }else if(currentTOD==='night'){
+          p.color.r=l*.72;p.color.g=l*.84;p.color.b=Math.min(1,l*1.12+.04);
         }else{
           p.color.r=l;p.color.g=l;p.color.b=Math.min(1,l*1.05+.03);
         }
@@ -14156,7 +14384,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         const moved=(Math.abs(plane.pos.x-lastPx)+Math.abs(plane.pos.z-lastPz))>110;
         if((fr%step)!==0&&!moved)return;
         lastPx=plane.pos.x;lastPz=plane.pos.z;
-        tint=(currentWeather.cloudB||1)*(currentTOD==='night'?.2:currentTOD==='dusk'?.48:currentTOD==='golden'?.92:1);
+        tint=(currentWeather.cloudB||1)*(currentTOD==='night'?.42:currentTOD==='dusk'?.58:currentTOD==='golden'?.92:1);
         if(currentTOD==='golden')mat.emissiveColor.set(1,.84,.68);
         else if(currentTOD==='dusk')mat.emissiveColor.set(.95,.76,.72);
         else mat.emissiveColor.set(1,1,1);
@@ -14177,7 +14405,11 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
           const dt=Math.min(.1,engine.getDeltaTime()/1000),target=inCloud>0.02?Math.min(.9,inCloud*.85):0;
           immersion+=(target-immersion)*(1-Math.exp(-dt*2.4));
           window._cloudImmersion=immersion;
-          mistDiv.style.opacity=String(Math.min(.7,immersion*[0,.18,.55,.75][qLevel]).toFixed(3));
+          const night=currentTOD==='night'||currentTOD==='dusk';
+          mistDiv.style.background=night
+            ?'radial-gradient(circle at 50% 50%,rgba(126,161,205,.36),rgba(67,91,136,.58))'
+            :'radial-gradient(circle at 50% 50%,rgba(235,244,255,.42),rgba(205,224,248,.68))';
+          mistDiv.style.opacity=String(Math.min(.72,immersion*[.24,.42,.68,.82][qLevel]).toFixed(3));
           if(inCloud>0.2&&!plane.onGround){
             plane.turbTimer=Math.max(plane.turbTimer||0,.12);
           }
@@ -14267,7 +14499,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
           dp.bloomEnabled=n>=1&&(n>=2||nightMode);dp.bloomWeight=(nightMode?[0,.12,.2,.26]:[0,.18,.24,.3])[n];}
         try{if(window._glow)window._glow.isEnabled=n>=1;}catch(e){}
         applyCloudTint();
-        if(rainPS&&rainPS.isStarted())rainPS.emitRate=(currentWeather.rain>=2?850:500)*[.32,.55,.78,1][n];
+        if(rainPS&&rainPS.isStarted())rainPS.emitRate=(currentWeather.rain>=2?1100:650)*[.32,.55,.78,1][n];
         if(snowPS&&snowPS.isStarted())snowPS.emitRate=260*[.32,.55,.78,1][n];
         syncNightPostFx();
         try{const c=window._csm;if(c){sun.shadowEnabled=n>=1;c.numCascades=[1,2,2,3][n];c.shadowMaxZ=[350,550,850,1200][n];c.filteringQuality=n>=2?BABYLON.ShadowGenerator.QUALITY_MEDIUM:BABYLON.ShadowGenerator.QUALITY_LOW;}}catch(e){console.warn('q shadows',e);}
@@ -14326,7 +14558,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
       window.addEventListener('keydown',e=>{if(e.code==='KeyU'&&!/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName||''))document.body.classList.toggle('photoMode');});}catch(e){}
     scene.onBeforeRenderObservable.add(()=>{try{
       const a=Math.min(1,plane.pos.y/9000),q=Math.max(0,Math.min(3,Number(window._gq)||0));
-      const inCloud=Number(window._cloudImmersion)||0,cloudFog=[0,.0001,.0003,.0005][q];
+      const inCloud=Number(window._cloudImmersion)||0,cloudFog=[.00005,.00012,.00026,.00042][q];
       scene.fogDensity=currentWeather.fogD*(1-a*.55)+inCloud*cloudFog;
     }catch(e){}});
   })();
@@ -14392,6 +14624,7 @@ vec3 clouds(vec3 d,vec3 col,float lodk){
     float dens=smoothstep(th-.02,th+.20,n);
     float lit=clamp(.55+(n-n2)*3.4,0.,1.);
     vec3 cc=mix(uCloudShade,uCloudLit,lit*(1.-.35*dens*dens));
+    cc+=vec3(.018,.027,.05)*uMoonI;
     cc+=uSunCol*.10*pow(max(dot(d,uSunDir),0.),5.)*(1.-dens*.7)*uSunVis;
     cc=mix(cc,hz,(1.-fade)*.7+exp(-d.y*9.)*.35);
     col=mix(col,cc,dens*fade*clamp(.15+uCloudCov*1.6,0.,1.)*uCloudOpacity);}
@@ -14447,8 +14680,8 @@ void main(){vec3 d=normalize(vDir);vec3 c=skyFull(d,true,1.);
   if(uPost<.5){c=aces(c*1.18);c=pow(c,vec3(1./2.2));}
   gl_FragColor=vec4(c,1.);}`;
 
-    S['gfx5waterVertexShader']=`precision highp float;attribute vec3 position;uniform mat4 world,worldViewProjection;varying vec3 vWP;
-void main(){vec4 wp=world*vec4(position,1.);vWP=wp.xyz;gl_Position=worldViewProjection*vec4(position,1.);}`;
+    S['gfx5waterVertexShader']=`precision highp float;attribute vec3 position;uniform mat4 world,viewProjection;uniform float uTime,uWind;varying vec3 vWP;
+void main(){vec4 wp=world*vec4(position,1.);wp.y+=(sin(wp.x*.012+wp.z*.004+uTime*.65)+.45*sin(wp.z*.016-wp.x*.003-uTime*.52))*(.12+uWind*.52);vWP=wp.xyz;gl_Position=viewProjection*wp;}`;
     S['gfx5waterFragmentShader']=COMMON+`varying vec3 vWP;
 uniform vec3 uFogCol,uWaterCol,uShallow;uniform float uFogD,uWind,uChop,uCloudRefl,uWaves;
 vec3 waveGrad(vec2 p,float dist,float vy,float wind,out float whitecap){
@@ -14494,7 +14727,7 @@ void main(){
   if(uPost<.5){col=aces(col*1.18);col=pow(col,vec3(1./2.2));}
   gl_FragColor=vec4(col,1.);}`;
 
-    const UNI=['worldViewProjection','world','uSunDir','uMoonDir','uZenith','uHorizon','uHorizonSun','uSunCol','uCloudLit','uCloudShade','uCamPos','uAmb','uNight','uCloudCov','uCloudOpacity','uCirrus','uSunVis','uTime','uPost','uMoonI','uCloudHi','uLightning','uFogCol','uWaterCol','uShallow','uFogD','uWind','uChop','uCloudRefl','uOct','uWaves'];
+    const UNI=['worldViewProjection','viewProjection','world','uSunDir','uMoonDir','uZenith','uHorizon','uHorizonSun','uSunCol','uCloudLit','uCloudShade','uCamPos','uAmb','uNight','uCloudCov','uCloudOpacity','uCirrus','uSunVis','uTime','uPost','uMoonI','uCloudHi','uLightning','uFogCol','uWaterCol','uShallow','uFogD','uWind','uChop','uCloudRefl','uOct','uWaves'];
     const mats=[];
     let skyM=null,waterM=null;
     try{skyM=new SM('gfx5sky',scene,{vertex:'gfx5sky',fragment:'gfx5sky'},{attributes:['position'],uniforms:UNI});skyM.backFaceCulling=false;skyM.disableDepthWrite=true;skyM.fogEnabled=false;skybox.material=skyM;mats.push(skyM);}catch(e){console.warn('[gfx5] sky',e);skyM=null;}
@@ -14991,7 +15224,7 @@ void main(){
   // Clean public scope drawer for cockpit ND
   function drawNDScope(ctx,ndProject,rangeM,ndR){
     const pxPerM=(ndR*0.92)/rangeM;
-    const cols=[null,'rgba(34,197,94,0.40)','rgba(250,204,21,0.56)','rgba(239,68,68,0.72)','rgba(217,70,239,0.85)'];
+    const cols=[null,'rgba(44,255,42,0.56)','rgba(255,230,0,0.70)','rgba(255,40,32,0.84)','rgba(255,62,235,0.92)'];
     for(const c of cells){
       const cw=llToWorld(c.lat,c.lon);
       const cp=ndProject(cw.x,cw.z);
@@ -15041,7 +15274,7 @@ void main(){
         }
       }catch(e){}
     }
-    const cols=[null,'rgba(34,197,94,0.34)','rgba(250,204,21,0.50)','rgba(239,68,68,0.68)','rgba(217,70,239,0.84)'];
+    const cols=[null,'rgba(44,255,42,0.48)','rgba(255,230,0,0.64)','rgba(255,40,32,0.78)','rgba(255,62,235,0.90)'];
     for(const c of cells){
       const cw=llToWorld(c.lat,c.lon);
       const rPx=Math.max(6,(c.rNm*1852)/mpp);
@@ -15126,7 +15359,7 @@ void main(){
     }
 
     // Convective storm cells
-    const cols=[null,'rgba(34,197,94,0.46)','rgba(250,204,21,0.62)','rgba(239,68,68,0.78)','rgba(217,70,239,0.90)'];
+    const cols=[null,'rgba(44,255,42,0.56)','rgba(255,230,0,0.72)','rgba(255,40,32,0.86)','rgba(255,62,235,0.94)'];
     for(const c of cells){
       const cw=llToWorld(c.lat,c.lon);
       const cp=project(cw.x,cw.z);
@@ -18860,7 +19093,10 @@ scene.onBeforeRenderObservable.add(()=>{
   beamMat.backFaceCulling=false;beamMat.disableDepthWrite=true;beamMat.fogEnabled=false;
   ['llcone-1','llcone1','llcone2-1','llcone21'].forEach(n=>{const m=scene.getMeshByName(n);if(m)m.material=beamMat;});
   // the base file sets cone alpha each frame; this runs after it and boosts the beam when it is visible (night + lights on)
-  scene.registerBeforeRender(()=>{beamMat.alpha=1.15;});
+  scene.registerBeforeRender(()=>{
+    const wx=currentWeather||WEATHER.clear;
+    beamMat.alpha=Math.min(1.5,1.15+(wx.rain||0)*.12+(wx.fogD>.001?.16:0));
+  });
 
   /* ---------- 4. REALISTIC WINDOW LAYOUT for every airliner model ---------- */
   const surfHW=(st,z,y)=>{

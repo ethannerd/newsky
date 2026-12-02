@@ -79,7 +79,7 @@ Use the in-app **Controls** panel for the complete and current bindings, includi
 
 ## Graphics and environment
 
-The simulator includes Low, Medium, High, Ultra, and Auto graphics settings. Quality scales cloud and precipitation density, shader detail, shadows, post-processing, and cockpit weather effects; Auto adjusts quality to help maintain frame rate. The sky responds to sun elevation and aircraft altitude, with aerial haze, layered weather clouds, cloud-immersion mist, and wind-angled rain or snow. High and Ultra add cloud lightning, god rays, and cockpit windshield rain/ice effects. Night lighting includes PAPI and runway-light glow, aircraft navigation and strobe lights, and landing-light beams. Terrain and weather imagery are loaded as needed, so visual detail and startup time depend on your device and connection.
+The simulator includes Low, Medium, High, Ultra, and Auto graphics settings. Quality scales cloud and precipitation density, shader detail, shadows, post-processing, and cockpit weather effects; Auto adjusts quality to help maintain frame rate. The sky responds to sun elevation and aircraft altitude, with aerial haze, layered weather clouds, cloud-immersion mist, and wind-angled rain or snow. High and Ultra add cloud lightning, god rays, and cockpit windshield rain/ice effects. Night lighting includes PAPI and runway-light glow, aircraft navigation and strobe lights, and landing-light beams. Streamed OpenStreetMap scenery adds detailed buildings, terrain-following roads, power lines, and satellite-informed tree clusters; animated wind-driven water waves also affect surface contact. Terrain and weather imagery are loaded as needed, so visual detail and startup time depend on your device and connection.
 
 Terrain providers, browser engine libraries, elevation data, and some optional scene data are fetched from their configured online services. The app also uses browser storage for settings and optional offline caches. A Google Maps API key is optional; without one, the app uses its default imagery provider.
 
@@ -122,7 +122,7 @@ npm run lint     # Check server.js syntax
 
 ## Server endpoints
 
-When running locally, `GET /health` reports whether the server is available. The server also exposes live multiplayer and ATC information at `/api/players`, `/api/centers`, `/api/atc`, and `/api/rooms`. `/api/osm-buildings` serves building data when its upstream OpenStreetMap service is available.
+When running locally, `GET /health` reports whether the server is available. The server also exposes live multiplayer and ATC information at `/api/players`, `/api/centers`, `/api/atc`, and `/api/rooms`. `/api/osm-buildings` serves building, road, and power-line data when its upstream OpenStreetMap service is available.
 
 ## Contributing
 
