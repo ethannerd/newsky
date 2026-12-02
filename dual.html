@@ -21,7 +21,16 @@ header strong{color:var(--cyan)}
 #displayModes #rangeControl[hidden]{display:none}
 main{flex:1;min-height:0;display:grid;place-items:center;padding:clamp(4px,1.2vw,16px)}
 #frame{width:min(100%,calc((100dvh - 96px)*1.58));height:min(100%,calc((100vw - 12px)/1.58));aspect-ratio:1.58;position:relative;overflow:hidden;border:clamp(5px,1vw,11px) solid #202d39;border-radius:clamp(10px,1.8vw,22px);background:#020609;box-shadow:0 0 0 2px #03070a,0 18px 60px #000d,inset 0 0 0 2px #41515d}
+#frame.show-all{width:min(100%,calc((100dvh - 96px)*1.58));height:100%;max-width:1800px;max-height:1000px;aspect-ratio:auto}
+#frame.show-all>canvas{display:none}
 canvas{width:100%;height:100%;display:block}
+.instrumentGrid{position:absolute;inset:0;z-index:2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px;padding:10px;background:#020609}
+.instrumentGrid[hidden]{display:none}
+.instrument{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid #263d4d;border-radius:6px;background:#020609;box-shadow:inset 0 0 0 1px #0e1a24}
+.instrument h2{flex:none;height:22px;margin:0;padding:4px 8px;background:#09131e;border-bottom:1px solid #263d4d;color:#8da7b7;font:800 9px/14px ui-monospace,monospace;letter-spacing:1.4px}
+.instrument canvas{flex:1;min-height:0;width:100%;height:calc(100% - 22px)}
+.instrument--eicas{grid-column:1/-1;align-items:center}
+.instrument--eicas canvas{width:50%}
 #connectOverlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(ellipse,#152c43,#05090f 72%);padding:20px;z-index:3}
 #connectOverlay[hidden]{display:none}
 #connectOverlay h1{font-size:clamp(20px,4vw,34px);letter-spacing:3px;margin:0 0 8px;color:var(--cyan)}
@@ -36,15 +45,22 @@ footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;
  #frame{width:min(100%,calc((100dvh - 88px)*.94));height:min(100%,calc((100vw - 8px)/.94));aspect-ratio:.94;border-radius:12px}
  header{height:36px;padding:0 8px;font-size:9px;letter-spacing:1px}
  #displayModes{height:34px;gap:5px;padding:3px 6px}
- #displayModes button{min-width:62px;padding:6px 8px;font-size:9px}
+ #displayModes button{min-width:48px;flex:1;padding:6px 4px;font-size:9px}
+ #displayModes #rangeControl{flex:1.6;margin-left:0;padding:6px 3px}
  footer{height:15px;font-size:7px}
+ #frame.show-all{max-height:none;overflow-y:auto}
+ .instrumentGrid{position:relative;inset:auto;min-height:100%;height:auto;grid-template-columns:1fr;grid-template-rows:repeat(3,minmax(0,auto));gap:8px;padding:7px}
+ .instrument{aspect-ratio:.94}
+ .instrument--eicas{grid-column:auto}
+ .instrument--eicas canvas{width:100%}
 }
 </style>
 </head>
 <body>
 <header><span>SKYDECK <strong>737</strong> · <span id="displayTitle">PRIMARY FLIGHT DISPLAY</span></span><span id="connection">WAITING FOR FLIGHT DATA</span></header>
 <nav id="displayModes" aria-label="Instrument display">
-<button type="button" data-page="PFD" aria-pressed="true">PFD</button>
+<button type="button" data-page="ALL" aria-pressed="true">ALL</button>
+<button type="button" data-page="PFD" aria-pressed="false">PFD</button>
 <button type="button" data-page="ND" aria-pressed="false">ND</button>
 <button type="button" data-page="EICAS" aria-pressed="false">EICAS</button>
 <button id="rangeControl" type="button" hidden aria-label="Change traffic display range">RANGE 20 NM</button>
@@ -52,6 +68,11 @@ footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;
 <main>
 <section id="frame" aria-label="Live dual flight deck display">
 <canvas id="pfd" width="1200" height="760"></canvas>
+<div id="allScreens" class="instrumentGrid" hidden>
+<article class="instrument"><h2>PRIMARY FLIGHT DISPLAY</h2><canvas id="pfdAll" width="1200" height="760"></canvas></article>
+<article class="instrument"><h2>NAVIGATION DISPLAY</h2><canvas id="ndAll" width="1200" height="760"></canvas></article>
+<article class="instrument instrument--eicas"><h2>ENGINE / SYSTEMS DISPLAY</h2><canvas id="eicasAll" width="1200" height="760"></canvas></article>
+</div>
 <div id="connectOverlay">
 <h1>DUAL FLIGHT DECK</h1>
 <p>Enter the 12-character pairing code shown on the simulator. Both devices connect directly through the global MQTT relay.</p>
@@ -66,7 +87,8 @@ footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;
 (function(){
 'use strict';
 const $=function(id){return document.getElementById(id);};
-const canvas=$('pfd'),ctx=canvas.getContext('2d');
+const modeButtons=document.querySelectorAll('#displayModes [data-page]');
+let canvas=$('pfd'),ctx=canvas.getContext('2d');
 let code=new URLSearchParams(location.search).get('code')||'';
 let lastPlayer=null,lastReceived=0,retryTimer=0,pingTimer=0,retryDelay=1000,brokerIndex=0,ws=null,rxBuf=new Uint8Array(0);
 const MQTT_PREFIX='skydeck737/v1/global/dual/';
@@ -75,7 +97,9 @@ const MQTT_BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:88
 const te=new TextEncoder(),td=new TextDecoder();
 const LAND={w:1200,h:760},PORT={w:760,h:810};
 const ND_RANGES=[5,10,20,40,80,160];
-let page='PFD',rangeIndex=2;
+let page='ALL',rangeIndex=2;
+let renderTimer=0,lastRender=0,lastStale=null;
+const lastPanelRender={PFD:0,ND:0,EICAS:0};
 const traffic=new Map();
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 function val(v,f){const n=Number(v);return Number.isFinite(n)?n:f;}
@@ -192,7 +216,6 @@ function fmaText(p){
 }
 function drawPfd(p,stale,portrait){
  const W=portrait?PORT.w:LAND.w,H=portrait?PORT.h:LAND.h;
- canvas.width=W;canvas.height=H;
  ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
  const d=flightData(p),a=d.attitude,hdg=d.heading,vs=d.verticalSpeed,throttle=d.throttle;
  const gear=val(p.gearPos,0)>.95?'DOWN':val(p.gearPos,0)<.05?'UP':'TRANSIT';
@@ -243,7 +266,7 @@ function drawPfd(p,stale,portrait){
 }
 function drawTraffic(p,portrait){
  const W=portrait?PORT.w:LAND.w,H=portrait?PORT.h:LAND.h;
- canvas.width=W;canvas.height=H;ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
  const heading=(val(p.hdg,0)%360+360)%360,range=ND_RANGES[rangeIndex],cx=W/2,cy=H*.53,r=Math.min(W*.39,H*.39);
  roundBox(16,12,W-32,54,8,'#2b4154','#08121c');
  text('TRAFFIC RADAR · HEADING UP',32,36,13,'#7bdcf2','left');
@@ -298,7 +321,7 @@ function drawTraffic(p,portrait){
 }
 function drawEicas(p,portrait,stale){
  const W=portrait?PORT.w:LAND.w,H=portrait?PORT.h:LAND.h;
- canvas.width=W;canvas.height=H;ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#02060a';ctx.fillRect(0,0,W,H);
  const engines=Array.isArray(p.engines)?p.engines.slice(0,2):[];
  roundBox(16,12,W-32,54,8,'#2b4154','#08121c');
  text('ENGINE / SYSTEMS',32,43,14,'#7bdcf2','left');
@@ -341,14 +364,50 @@ function drawEicas(p,portrait,stale){
  text(p.onGround?'ON GROUND':'AIRBORNE',W*.95,sy+56,10,p.onGround?'#9bff89':'#8fa7ba','right');
  text(p.crashed?'SIM CRASH STATE':'SIMULATED ENGINE DATA',W/2,H-13,9,p.crashed?'#ff8e8e':'#506679');
 }
-function draw(p){
- const portrait=window.innerHeight>window.innerWidth,stale=Date.now()-lastReceived>5000;
- $('rangeControl').hidden=page!=='ND';
- $('displayTitle').textContent=page==='PFD'?'PRIMARY FLIGHT DISPLAY':page==='ND'?'NAVIGATION · TRAFFIC':'ENGINE / SYSTEMS';
- document.querySelectorAll('#displayModes [data-page]').forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.page===page));});
- if(page==='PFD')drawPfd(p,stale,portrait);
- else if(page==='ND')drawTraffic(p,portrait);
+function drawInstrument(target,type,p,stale,portrait){
+ const design=portrait?PORT:LAND,rect=target.getBoundingClientRect();
+ const width=Math.max(1,rect.width||design.w),height=Math.max(1,rect.height||design.h);
+ const scale=Math.min(window.devicePixelRatio||1,1.25,design.w/width,design.h/height);
+ const pixelW=Math.max(1,Math.round(width*scale)),pixelH=Math.max(1,Math.round(height*scale));
+ if(target.width!==pixelW)target.width=pixelW;
+ if(target.height!==pixelH)target.height=pixelH;
+ canvas=target;ctx=target.getContext('2d');
+ ctx.setTransform(pixelW/design.w,0,0,pixelH/design.h,0,0);
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.setLineDash([]);
+ if(type==='PFD')drawPfd(p,stale,portrait);
+ else if(type==='ND')drawTraffic(p,portrait);
  else drawEicas(p,portrait,stale);
+}
+function draw(p){
+ const all=page==='ALL',portrait=window.innerHeight>window.innerWidth,stale=Date.now()-lastReceived>5000;
+ const now=performance.now();
+ $('frame').classList.toggle('show-all',all);
+ $('allScreens').hidden=!all;
+ $('rangeControl').hidden=page!=='ND'&&!all;
+ $('rangeControl').textContent='RANGE '+ND_RANGES[rangeIndex]+' NM';
+ $('displayTitle').textContent=all?'THREE-DISPLAY FLIGHT DECK':page==='PFD'?'PRIMARY FLIGHT DISPLAY':page==='ND'?'NAVIGATION · TRAFFIC':'ENGINE / SYSTEMS';
+ modeButtons.forEach(function(button){button.setAttribute('aria-pressed',String(button.dataset.page===page));});
+ const render=(target,type,rate)=>{
+  if(target.dataset.ready==='1'&&now-lastPanelRender[type]<rate)return;
+  lastPanelRender[type]=now;drawInstrument(target,type,p,stale,portrait);target.dataset.ready='1';
+ };
+ if(all){
+  render($('pfdAll'),'PFD',75);
+  render($('ndAll'),'ND',180);
+  render($('eicasAll'),'EICAS',300);
+ }else render($('pfd'),page,page==='PFD'?65:page==='ND'?90:120);
+}
+function scheduleDraw(){
+ if(renderTimer||!lastPlayer)return;
+ const delay=Math.max(0,66-(performance.now()-lastRender));
+ renderTimer=window.setTimeout(function(){
+  renderTimer=0;
+  if(!lastPlayer)return;
+  window.requestAnimationFrame(function(){
+   lastRender=performance.now();
+   draw(lastPlayer);
+  });
+ },delay);
 }
 function showConnect(message){
  $('connectOverlay').hidden=false;
@@ -401,7 +460,10 @@ function showLatest(){
  const fresh=Date.now()-lastReceived<=5000;
  $('connection').textContent=(fresh?'● LIVE · ':'● STALE · ')+String(lastPlayer.callsign||'PILOT');
  $('connection').style.color=fresh?'#9bff89':'#ffd277';
- draw(lastPlayer);
+ const stale=!fresh;
+ if(lastStale!==stale){
+  lastStale=stale;lastPanelRender.PFD=lastPanelRender.ND=lastPanelRender.EICAS=0;scheduleDraw();
+ }
 }
 function storeTraffic(player){
  const id=String(player.id||player.callsign||'');
@@ -455,7 +517,8 @@ function connectRelay(){
       lastPlayer=player;lastReceived=Date.now();
       $('connectOverlay').hidden=true;
       showLatest();
-     }else storeTraffic(player);
+       scheduleDraw();
+     }else{storeTraffic(player);if(lastPlayer&&(page==='ND'||page==='ALL'))scheduleDraw();}
     }catch(_){}
    }
   });
@@ -489,19 +552,23 @@ $('displayModes').addEventListener('click',function(event){
  const button=event.target.closest('[data-page]');
  if(!button)return;
  page=button.dataset.page;
- if(lastPlayer)draw(lastPlayer);
+ lastPanelRender.PFD=lastPanelRender.ND=lastPanelRender.EICAS=0;
+ if(lastPlayer)scheduleDraw();
 });
 $('rangeControl').addEventListener('click',function(){
  rangeIndex=(rangeIndex+1)%ND_RANGES.length;
- this.textContent='RANGE '+ND_RANGES[rangeIndex]+' NM';
- if(lastPlayer)draw(lastPlayer);
+ lastPanelRender.ND=0;
+ if(lastPlayer)scheduleDraw();
 });
 $('pairInput').addEventListener('keydown',function(event){if(event.key==='Enter')$('pairButton').click();});
 $('pairInput').addEventListener('input',function(){this.value=this.value.toUpperCase().replace(/[^A-F0-9]/g,'').slice(0,12);});
-window.addEventListener('resize',function(){if(lastPlayer)draw(lastPlayer);});
+window.addEventListener('resize',function(){
+ lastPanelRender.PFD=lastPanelRender.ND=lastPanelRender.EICAS=0;
+ if(lastPlayer)scheduleDraw();
+});
 if(code){$('pairInput').value=code.toUpperCase();if(/^[A-F0-9]{12}$/.test(code.toUpperCase())){$('connectOverlay').hidden=true;connectRelay();}else{showConnect('The pairing link is invalid. Enter the 12-character code from the simulator.');}}
 window.setInterval(showLatest,1000);
-window.addEventListener('beforeunload',function(){if(retryTimer)clearTimeout(retryTimer);if(pingTimer)clearInterval(pingTimer);if(ws)ws.close();});
+window.addEventListener('beforeunload',function(){if(retryTimer)clearTimeout(retryTimer);if(renderTimer)clearTimeout(renderTimer);if(pingTimer)clearInterval(pingTimer);if(ws)ws.close();});
 })();
 </script>
 </body>

@@ -2149,13 +2149,13 @@ panelMesh.material.emissiveColor=new BABYLON.Color3(.48,.49,.51);
 panelMesh.material.metallic=.25;panelMesh.material.roughness=.52;panelMesh.isPickable=false;
 
 const displays={};
-function makeDisplayTex(name,w,h){return new BABYLON.DynamicTexture(name,{width:w,height:h},scene,true);}
+function makeDisplayTex(name,w,h){return new BABYLON.DynamicTexture(name,{width:w,height:h},scene,false);}
 displays.pfdL=makeDisplayTex('pfdL',640,640);
 displays.ndL=makeDisplayTex('ndL',640,640);
 displays.eicas=makeDisplayTex('eicas',840,640);
 displays.ndR=makeDisplayTex('ndR',640,640);
 displays.pfdR=makeDisplayTex('pfdR',640,640);
-Object.values(displays).forEach(t=>{try{t.anisotropicFilteringLevel=16;t.updateSamplingMode(BABYLON.Texture.TRILINEAR_SAMPLINGMODE);}catch(e){}});
+Object.values(displays).forEach(t=>{try{t.anisotropicFilteringLevel=1;t.updateSamplingMode(BABYLON.Texture.BILINEAR_SAMPLINGMODE);}catch(e){}});
 function placeDisplay(name,tex,panelX,panelY,w,h){
   const localX=panelX*panelW,localY=panelY*panelH;
   const cosA=Math.cos(-.28),sinA=Math.sin(-.28);
@@ -2177,7 +2177,7 @@ const glassMeshes=[
   placeDisplay('dPfdR',displays.pfdR,.40,0,.25,.25)
 ];
 const classicTex=makeDisplayTex('classicPanel',1536,420);
-classicTex.anisotropicFilteringLevel=16;classicTex.updateSamplingMode(BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+classicTex.anisotropicFilteringLevel=1;classicTex.updateSamplingMode(BABYLON.Texture.BILINEAR_SAMPLINGMODE);
 const classicMesh=placeDisplay('dClassic',classicTex,0,0,panelW*.94,panelH*.6);
 classicMesh.isVisible=false;
 function drawRoundGauge(ctx,cx,cy,r,label){
@@ -5391,9 +5391,9 @@ function drawPFD(ctx,W,H,hdg,pitch,bank,side){
   const spd=DV.spd,alt=DV.alt+(EFIS.baroHpa-1013.25)*27,vs=DV.vs;
   const WT='#fff',YL='#ffd400';
   /* PFD background – dark blue-grey instead of pure black */
-  ctx.fillStyle='#070a10';ctx.fillRect(0,0,W,H);
-  /* subtle scan-line pattern for realism */
-  ctx.globalAlpha=.025;for(let sl=0;sl<H;sl+=2){ctx.fillStyle='#000';ctx.fillRect(0,sl,W,1);}ctx.globalAlpha=1;
+  const pfdBg=ctx.createLinearGradient(0,0,0,H);
+  pfdBg.addColorStop(0,'#0b111a');pfdBg.addColorStop(.52,'#070b11');pfdBg.addColorStop(1,'#04070c');
+  ctx.fillStyle=pfdBg;ctx.fillRect(0,0,W,H);
   /* AP status bar at top */
   ctx.fillStyle='#0c1018';ctx.fillRect(0,0,W,u*8);
   const apColor=AP&&AP.master?'#3ce086':'#888';
@@ -5512,12 +5512,14 @@ function drawPFD(ctx,W,H,hdg,pitch,bank,side){
   /* ---- MSFS-style guidance: FMA, flight director, LOC/GS diamonds ---- */
   try{
     const PUR='#df5ae8',il=window._ilsDev;
-    const m1=AP.spdMode&&AP.athr?'SPD':(AP.athr?'A/THR':''),
+    const m1=AP.spdMode&&AP.athr?(AP.speedUnit==='MACH'?'MACH '+AP.machTarget.toFixed(2):'SPD '+Math.round(AP.spdTarget)):(AP.athr?'A/THR':''),
       m2=(AP.appr||AP.locMode)?'LOC':(AP.lnav?'LNAV':(AP.hdgMode?'HDG '+Math.round(AP.hdgTarget):'ROLL')),
       m3=AP.appr?(il&&il.valid?'G/S':'APPR'):(AP.vsMode?(AP.vsModeType==='FPA'?'FPA '+AP.fpaTarget.toFixed(1)+'°':'VS '+Math.round(AP.vsTarget)):(AP.altMode?'ALT '+Math.round(AP.altTarget):'PIT'));
     ctx.fillStyle='#0a0d14';ctx.fillRect(sx,u*9.2,u*96,u*5);
     ctx.font='bold '+(u*3.3)+'px monospace';ctx.textAlign='center';
-    ctx.fillStyle=AP.master?'#3ce086':'#5a6068';ctx.fillText(m1||'—',u*20,u*12.9);ctx.fillText(m2,u*50,u*12.9);ctx.fillText(m3,u*80,u*12.9);
+    ctx.fillStyle=AP.athr?'#3ce086':'#5a6068';ctx.fillText(m1||'—',u*20,u*12.9);
+    ctx.fillStyle=AP.appr&&!(il&&il.valid)?'#f0a428':AP.master?'#3ce086':'#5a6068';
+    ctx.fillText(m2,u*50,u*12.9);ctx.fillText(m3,u*80,u*12.9);
     ctx.strokeStyle='#333c46';ctx.lineWidth=u*.25;ctx.beginPath();ctx.moveTo(u*35,u*9.5);ctx.lineTo(u*35,u*14);ctx.moveTo(u*65,u*9.5);ctx.lineTo(u*65,u*14);ctx.stroke();
     const fdOn=(side==='L'?EFIS.fdL:side==='R'?EFIS.fdR:AP.fd)&&(AP.master||AP.hdgMode||AP.altMode||AP.vsMode||AP.appr||AP.locMode);
     if(fdOn){
@@ -5840,37 +5842,37 @@ function drawEICAS(ctx,W,H){
   ctx.fillStyle=alert.length?R:G;
   ctx.fillText(alert.length?alert.slice(0,2).join('  ·  ')+(alert.length>2?'  +'+(alert.length-2):''):'NO ACTIVE ALERTS',W/2,alertY);
 }
-let _screenAccum=0,_screenPhase=0;
+let _lastScreenPfd=0,_lastScreenNd=0,_lastScreenEicas=0,_lastScreenPower=0,_lastScreenBus=0,_lastClassicScreen=0,_screenRenderWarned=false;
 function drawScreens(hdg,pitch,bank){
   if(camMode!==1)return;
+  const now=performance.now();
   const isAnalog=ANALOG_SET.has(window._activeModelId)&&!window._realDeckOn;
   try{setPanelCategory(isAnalog);}catch(e){}
   if(isAnalog){
-    _screenAccum++;
-    if(_screenAccum%4!==0)return;
+    if(now-_lastClassicScreen<180)return;
+    _lastClassicScreen=now;
     try{
       const n1L=ENG.L.n1||0,n1R=ENG.R.n1||0;
       drawClassicPanel(classicTex.getContext(),1536,420,hdg,pitch,bank,DV.spd,DV.alt,DV.vs,n1L,n1R,FLAPS[plane.flaps].name,plane.gearPos>0.9?'DN':(plane.gearPos<0.1?'UP':'TRANSIT'));
       classicTex.update(true);
-    }catch(e){}
+    }catch(e){if(!_screenRenderWarned){_screenRenderWarned=true;console.warn('[instruments] classic display render failed',e);}}
     return;
   }
-  _screenAccum++;
-  if(_screenAccum%2!==0)return;
   if(!electricalPower()){
-    if(_screenAccum%8!==0)return;
+    if(now-_lastScreenPower<700)return;
+    _lastScreenPower=now;
     try{
       for(const d of Object.values(displays)){
         const c=d.getContext(),cv=c.canvas;c.fillStyle='#000';c.fillRect(0,0,cv.width,cv.height);
         c.fillStyle='#555';c.font='bold '+Math.round(cv.height*.045)+'px monospace';c.textAlign='center';
         c.fillText('DISPLAY POWER OFF',cv.width/2,cv.height/2);d.update(true);
       }
-    }catch(e){}
+    }catch(e){if(!_screenRenderWarned){_screenRenderWarned=true;console.warn('[instruments] power-off display render failed',e);}}
     return;
   }
   if(faults.has('ELEC_BUS')){
-    const t=performance.now()*0.001;
-    if(Math.sin(t*9)>0.7){
+    if(now-_lastScreenBus>=90&&Math.sin(now*.009)>0.7){
+      _lastScreenBus=now;
       try{
         const keys=['pfdL','ndL','eicas','ndR','pfdR'];
         for(const k of keys){
@@ -5879,24 +5881,28 @@ function drawScreens(hdg,pitch,bank){
           c.fillStyle='#611';c.font='bold '+Math.round(cv.height*0.06)+'px monospace';c.textAlign='center';
           c.fillText('ELEC BUS OFF',cv.width/2,cv.height/2);d.update(true);
         }
-      }catch(e){}
+      }catch(e){if(!_screenRenderWarned){_screenRenderWarned=true;console.warn('[instruments] electrical fault display render failed',e);}}
     }
     return;
   }
   try{
-    _screenPhase=(_screenPhase+1)%3;
-    if(_screenPhase===0){
+    if(now-_lastScreenPfd>=70){
+      _lastScreenPfd=now;
       if(faults.has('GEN_FAIL'))blankScr(displays.pfdL);
       else{const pfdL=displays.pfdL.getContext();drawPFD(pfdL,pfdL.canvas.width,pfdL.canvas.height,hdg,pitch,bank,'L');displays.pfdL.update(true);}
       const pfdR=displays.pfdR.getContext();drawPFD(pfdR,pfdR.canvas.width,pfdR.canvas.height,hdg,pitch,bank,'R');displays.pfdR.update(true);
-    }else if(_screenPhase===1){
+    }
+    if(now-_lastScreenNd>=130){
+      _lastScreenNd=now;
       if(faults.has('GEN_FAIL'))blankScr(displays.ndL);
       else{const ndL=displays.ndL.getContext();drawND(ndL,ndL.canvas.width,ndL.canvas.height,hdg);displays.ndL.update(true);}
       const ndR=displays.ndR.getContext();drawND(ndR,ndR.canvas.width,ndR.canvas.height,hdg);displays.ndR.update(true);
-    }else{
+    }
+    if(now-_lastScreenEicas>=260){
+      _lastScreenEicas=now;
       const eicas=displays.eicas.getContext();drawEICAS(eicas,eicas.canvas.width,eicas.canvas.height);displays.eicas.update(true);
     }
-  }catch(e){}
+  }catch(e){if(!_screenRenderWarned){_screenRenderWarned=true;console.warn('[instruments] display render failed',e);}}
 }
 
 /* ===== LIVERIES ===== */

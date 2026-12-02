@@ -12,6 +12,7 @@ SkyDeck 737 · Pro is a browser-based flight simulator with a 3D cockpit, config
 - Choose a flight start, time of day, weather, and graphics quality. Adjust the graphics preset during flight or use Auto.
 - View satellite or street-map terrain, streamed as you fly. Google imagery is available when configured with a Google Maps Platform API key.
 - Use cockpit, chase, and other camera views; interact with cockpit controls and flight displays.
+- Pair a second device for live PFD, navigation, and engine/system displays, shown together or one at a time.
 - Practice with weather, icing, failures, emergency scenarios, AI traffic, and instant replay.
 - Join multiplayer flights and use the ATC interface when connected to a running SkyDeck server.
 - Play on desktop or touch devices. Keyboard, mouse, gamepad, and supported Wii Remote controls are available.
