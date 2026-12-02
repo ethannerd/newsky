@@ -1,57 +1,133 @@
-# ✈️ SkyDeck 737 Pro
+# SkyDeck 737 · Pro
 
-**SkyDeck 737 Pro** is a browser-based Boeing 737-800 flight simulator featuring global satellite imagery, realistic flight physics, dynamic weather, failure simulation, and multiple control options.
+SkyDeck 737 · Pro is a browser-based flight simulator with a 3D cockpit, configurable flights, global terrain imagery, dynamic weather, and multiplayer with live ATC.
 
-🌐 **Live Demo:** [https://milottc.github.io/skydeck](https://milottc.github.io/skydeck)
+**Play:** [milottc.github.io/skydeck](https://milottc.github.io/skydeck)
 
----
+> SkyDeck is a simulation for entertainment and practice. It is not certified for real-world flight training, navigation, or operational use.
 
-## ✨ Key Features
+## What you can do
 
-* **Global Terrain:** Select ESRI/Google satellite imagery or OpenStreetMap street tiles, with configurable resolution and optional Google Maps API key support.
-* **Airports & Landmarks:** Fly from 200+ preset global hubs and scenic landmarks (e.g., Mount Everest, Grand Canyon) or custom coordinates.
-* **Flight Setup:** Select start states (Cruise, Takeoff, Short Final), time of day, weather conditions, or the 28-kt Crosswind Challenge.
-* **Flight Audio:** Aircraft-specific GPWS callouts and warning sounds for Airbus, MD, Boeing, and 747 aircraft, with repeating sustained alerts plus engine, wind, and landing-gear ambience.
-* **Failure System:** Trigger over 30 mid-flight system, engine, and sensor failures, or enable Chaos Mode.
-* **Replay & Views:** 60-second instant replay with multi-camera angles (cockpit, chase, wing) and touch/keyboard/Wii Remote support.
+- Fly a range of aircraft from airports around the world, scenic locations, or custom coordinates.
+- Choose a flight start, time of day, weather, and graphics quality. Adjust the graphics preset during flight or use Auto.
+- View satellite or street-map terrain, streamed as you fly. Google imagery is available when configured with a Google Maps Platform API key.
+- Use cockpit, chase, and other camera views; interact with cockpit controls and flight displays.
+- Practice with weather, icing, failures, emergency scenarios, AI traffic, and instant replay.
+- Join multiplayer flights and use the ATC interface when connected to a running SkyDeck server.
+- Play on desktop or touch devices. Keyboard, mouse, gamepad, and supported Wii Remote controls are available.
 
----
+## Run locally
 
-## 🔊 Warning Audio Profiles
+### Requirements
 
-The warning audio paths are centralized in `AVIATION_AUDIO_CONFIG` in `game.js`. Edit its `basePath`, shared `alerts`, or profile-specific `alerts` and `callouts` entries to point to your existing audio files; no asset folders need to be moved or created. Filenames are relative to `assets/` by default. Boeing altitude callouts use number-only filenames (for example `100.wav`); MD callouts use the existing `100-ft-over-the-ground.mp3` style; Airbus callouts use the existing `airbus-gpws-callout-v2-100-ft.mp3` style.
+- Node.js 18 or newer
+- npm
+- A modern browser with WebGL enabled
+- Internet access for live terrain, elevation, and other online resources
 
-Some TCAS phrases share the closest available local recording: `climb`, `climbNow`, and `increaseClimb` use `tcas-increase-climb.mp3`, while `levelOff` uses `maintain-vertical-speed.mp3`. There is no separate “100 Above” recording, so that callout maps to each profile's existing 100-foot recording. Replace those config values if you have dedicated clips.
+### Start the app
 
-Choose **Match selected aircraft**, **Boeing**, **McDonnell Douglas (MD)**, or **Airbus** under the home-screen Options to switch voice profiles. In the browser console, `window.setAviationAudioProfile('airbus')` switches profiles programmatically; use `'auto'` to follow the selected aircraft again.
-
-Detected TCAS and GPWS alerts repeat with a profile-configured sound until their simulated conditions clear. Pull Up, Terrain, Windshear, and TCAS RAs interrupt lower-priority cautions; lower-priority active alerts resume when the warning clears. A resolved TCAS alert stops its loop and plays Clear of Conflict once. The ATC readback mute does not silence warning alerts; use the global sound mute to silence them. Failed or autoplay-blocked warning playback retries promptly and is retried after the next user interaction. The alert interface is also available for triggering and resolving any configured alert:
-
-```js
-window.aviationAlerts.trigger('demo-pull-up', 'pullUp', 0, 1800);
-window.aviationAlerts.resolve('demo-pull-up');
-window.aviationAlerts.silence(); // resume() to re-enable active alerts
+```sh
+git clone https://github.com/milottc/newsky.git
+cd newsky
+npm ci
+npm run dev
 ```
 
-`trigger(id, alertKey, priority, repeatMs)` uses lower numbers for higher priority. Alert keys include `trafficTraffic`, `climb`, `climbNow`, `increaseClimb`, `descend`, `descendNow`, `increaseDescent`, `monitorVerticalSpeed`, `maintainVerticalSpeed`, `adjustVerticalSpeed`, `levelOff`, `clearOfConflict`, `sinkRate`, `pullUp`, `terrain`, `terrainAhead`, `tooLowTerrain`, `tooLowGear`, `tooLowFlaps`, `glideslope`, `bankAngle`, `dontSink`, `windshear`, `minimums`, and `approachingMinimums`. Airbus `hundredAbove` callouts are available with `window.aviationAlerts.callout('hundredAbove')`.
+Open [http://localhost:3000](http://localhost:3000). Set a different port with the `PORT` environment variable:
 
----
+```sh
+PORT=8080 npm start
+```
 
-## 🎮 Basic Controls
+The Node server serves the app and provides the WebSocket connection used by multiplayer and ATC. The frontend can also be hosted as static files, but online multiplayer requires a reachable server with WebSocket upgrades enabled.
 
-* **Pitch / Roll / Rudder:** `W`/`S`, `A`/`D`, `Q`/`E`
-* **Throttle & Engines:** `Shift`/`Ctrl`, `T` (Autothrottle), `I` (Start Engines), `N` (Thrust Reversers)
-* **Aircraft Systems:** `F` (Flaps), `G` (Landing Gear), `B` (Spoilers), `Space` (Brakes), `P` (Autopilot)
-* **Camera & Replay:** `C`/`V` (Camera), `R` (Respawn), `F9` (60s Instant Replay)
-* **Cockpit Controls:** In cockpit view, hover and click the MCP, EFIS, display-select, and overhead controls. The on-screen **MASTER WARNING** and **MASTER CAUTION** buttons acknowledge active alerts; matching controls are also available on the instrument panel. Use the wheel or click either side of MCP value windows to adjust targets. Arm the autothrottle before engaging speed/N1 modes; lowering the disengage bar inhibits autopilot re-engagement until raised.
-* **Flight Displays:** PFD controls set minimums, baro, FPV, and meters; ND controls set mode, range, traffic, bearing pointers, and overlays. DSP buttons switch EICAS pages, while master-alert and CANC/RCL controls acknowledge, cancel, and recall messages.
-* **Aircraft Systems:** The cockpit control desk puts flight controls, autopilot modes and targets, MCP buttons, and grouped system switches in one responsive panel. It includes the modeled fuel/hydraulic, electrical, anti-ice, air/pressurization, cabin, GPWS, lighting, and engine controls; on the 737/787, these are also clickable on the 3D overhead/pedestal. GPWS mode is selected with the flight-control overhead rotary and toggled with its adjacent GPWS switch. Selected effects are simulated; other controls provide state/indications rather than aircraft-specific system dynamics.
-* **Map Imagery:** Choose **OpenStreetMap streets** from the setup screen's **Map imagery** selector. The in-flight **Imagery Source** button also cycles between global imagery, OpenStreetMap, and Saskatchewan SGIC; OpenStreetMap attribution is shown in the simulator.
+## First flight
 
----
+1. Select a flight mode and choose an aircraft.
+2. Choose a departure airport or location, start state, time, and weather.
+3. Select a graphics preset or leave it on Auto.
+4. Start the flight. Press **I** to start the engines, then use the controls below.
 
-## 🚀 Getting Started
+## Keyboard controls
 
-1. Open the live app at {Link: SkyDeck 737 https://milottc.github.io/skydeck}.
-2. Configure your departure location, weather, and start state.
-3. Click **Start Flight** and press **`I`** to start engines.
+| Key | Action |
+| --- | --- |
+| `W` / `S` | Pitch |
+| `A` / `D` | Roll |
+| `Q` / `E` | Rudder |
+| `Shift` / `Ctrl` | Increase / decrease throttle |
+| `I` | Start engines |
+| `F` | Cycle flaps |
+| `1`–`5` | Select a flap setting |
+| `G` | Toggle landing gear |
+| `B` | Toggle spoilers |
+| `Space` | Brakes |
+| `P` | Autopilot |
+| `T` | Autothrottle |
+| `N` | Toggle thrust reversers while on the ground |
+| `L` | Landing lights |
+| `C` / `V` | Cycle camera views |
+| `R` | Respawn |
+| `F9` | Start or stop the instant replay |
+| `J` | FMS / map |
+| `K` | ATC |
+| `O` | Cycle graphics quality |
+
+Use the in-app **Controls** panel for the complete and current bindings, including touch controls and cockpit interactions. Keyboard controls can be ignored while interacting with text or selection fields.
+
+## Graphics and environment
+
+The simulator includes Low, Medium, High, Ultra, and Auto graphics settings. Quality scales cloud and precipitation density, shader detail, shadows, post-processing, and cockpit weather effects; Auto adjusts quality to help maintain frame rate. The sky responds to sun elevation and aircraft altitude, with aerial haze, layered weather clouds, cloud-immersion mist, and wind-angled rain or snow. High and Ultra add cloud lightning, god rays, and cockpit windshield rain/ice effects. Night lighting includes PAPI and runway-light glow, aircraft navigation and strobe lights, and landing-light beams. Terrain and weather imagery are loaded as needed, so visual detail and startup time depend on your device and connection.
+
+Terrain providers, browser engine libraries, elevation data, and some optional scene data are fetched from their configured online services. The app also uses browser storage for settings and optional offline caches. A Google Maps API key is optional; without one, the app uses its default imagery provider.
+
+## Warning audio
+
+Warning and callout audio is configured in `AVIATION_AUDIO_CONFIG` in `game.js`; filenames are relative to `assets/` by default. Choose **Match selected aircraft**, **Boeing**, **McDonnell Douglas (MD)**, or **Airbus** under Options. Some phrases intentionally share the closest available recording. If a clip is missing or playback is blocked by the browser, the simulator retries when possible.
+
+The alert interface is available in the browser console:
+
+```js
+window.aviationAlerts.trigger('demo-alert', 'pullUp', 0, 1800);
+window.aviationAlerts.resolve('demo-alert');
+```
+
+Lower priority numbers take precedence. `silence()` mutes alert playback; `resume()` re-enables it.
+
+## Development
+
+```sh
+npm run dev      # Run the app and WebSocket server
+npm start        # Alias for npm run dev
+npm run build    # Check server.js syntax
+npm run lint     # Check server.js syntax
+```
+
+`build` and `lint` currently run `node --check server.js`; they do not bundle or compile the browser code.
+
+### Main files
+
+| Path | Purpose |
+| --- | --- |
+| `index.html` | Simulator interface, flight setup, and browser script imports |
+| `game.js` | Babylon.js scene, aircraft simulation, weather, controls, and UI logic |
+| `server.js` | Static hosting, multiplayer WebSocket server, ATC, and API routes |
+| `atc.html` | ATC interface |
+| `cockpit-controls.js` | Cockpit and control-desk integrations |
+| `gamepad.js`, `wii.js` | Additional input integrations |
+| `loc.js` | Location-related data and behavior |
+| `assets/` | Models, audio, and other static assets |
+
+## Server endpoints
+
+When running locally, `GET /health` reports whether the server is available. The server also exposes live multiplayer and ATC information at `/api/players`, `/api/centers`, `/api/atc`, and `/api/rooms`. `/api/osm-buildings` serves building data when its upstream OpenStreetMap service is available.
+
+## Contributing
+
+Keep changes focused and follow existing patterns in the relevant files. Before opening a pull request, run:
+
+```sh
+npm run build
+npm run lint
+```

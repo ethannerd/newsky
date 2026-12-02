@@ -912,6 +912,25 @@ try{
   skybox.material=sm;skyMat=sm;skybox.infiniteDistance=true;skybox.applyFog=false;skybox.isPickable=false;
 }catch(e){}
 
+let starField=null;
+try{
+  starField=new BABYLON.Mesh('stars',scene);
+  const positions=[],colors=[];
+  for(let i=0;i<700;i++){
+    const y=.025+Math.random()*.975,a=Math.random()*Math.PI*2;
+    const r=Math.sqrt(1-y*y),d=380000*(.94+Math.random()*.06);
+    positions.push(Math.cos(a)*r*d,y*d,Math.sin(a)*r*d);
+    const tint=.55+Math.random()*.45;
+    colors.push(tint,tint*(.93+Math.random()*.07),tint*(.85+Math.random()*.15),.45+Math.random()*.55);
+  }
+  const vd=new BABYLON.VertexData();vd.positions=positions;vd.colors=colors;vd.applyToMesh(starField,false);
+  const starMat=new BABYLON.StandardMaterial('starFieldM',scene);
+  starMat.disableLighting=true;starMat.pointsCloud=true;starMat.pointSize=2;
+  starMat.useVertexColors=true;starMat.useVertexAlpha=true;starMat.emissiveColor=BABYLON.Color3.White();
+  starField.material=starMat;starField.isPickable=false;starField.alwaysSelectAsActiveMesh=true;starField.isVisible=false;
+  scene.onBeforeRenderObservable.add(()=>{if(starField)starField.position.copyFrom(camera.position);});
+}catch(e){console.warn('star field',e);}
+
 const sunPos=new BABYLON.Vector3(Math.cos(sunIncl)*Math.sin(sunAzim),Math.sin(sunIncl),Math.cos(sunIncl)*Math.cos(sunAzim));
 const sun=new BABYLON.DirectionalLight('sun',sunPos.scale(-1).normalize(),scene);
 sun.intensity=3.6;sun.diffuse=new BABYLON.Color3(1,.96,.88);
@@ -938,6 +957,15 @@ function isaAtmosphere(alt){
 }
 let currentTOD='noon';
 function setTOD(name){currentTOD=name;applyEnvironment();}
+function syncNightPostFx(){
+  const q=Math.max(0,Math.min(3,Number.isFinite(window._gq)?window._gq:0));
+  const night=!!nightMode;
+  try{
+    const p=window._renderPipeline;
+    if(p){p.bloomEnabled=q>=1&&(q>=2||night);p.bloomWeight=(night?[0,.12,.2,.26]:[0,.18,.24,.3])[q];}
+    if(window._glow){window._glow.isEnabled=q>=1;window._glow.intensity=night?.62:.42;}
+  }catch(e){console.warn('night post-processing',e);}
+}
 function applyEnvironment(){
   const t=TOD[currentTOD]||TOD.noon,az=sunAzim;
   const wx=currentWeather;
@@ -947,13 +975,26 @@ function applyEnvironment(){
   hemi.intensity=t.hemi*wx.hemi;
   const ambient=TOD_AMBIENT[currentTOD]||TOD_AMBIENT.noon;
   scene.ambientColor.set(ambient[0]*wx.hemi,ambient[1]*wx.hemi,ambient[2]*wx.hemi);
-  if(skyMat){skyMat.inclination=Math.max(-.5,.5-t.el/Math.PI);skyMat.luminance=currentTOD==='night'?.05:1;}
+  if(skyMat){
+    skyMat.inclination=Math.max(-.5,.5-t.el/Math.PI);
+    skyMat.luminance=currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)*Math.max(.45,wx.sun+.25);
+    skyMat.turbidity=currentWeather.rain>=2?28:(currentWeather.rain||currentWeather.name==='CLOUDY'?22:18);
+  }
   scene.fogDensity=wx.fogD;
-  scene.fogColor=new BABYLON.Color3(...wx.fogC);
-  scene.clearColor=new BABYLON.Color4(wx.fogC[0],wx.fogC[1],wx.fogC[2],1);
+  const fogMix=Math.max(.08,Math.min(.9,wx.fogD*900));
+  const fogColor=new BABYLON.Color3(
+    t.fog[0]*(1-fogMix)+wx.fogC[0]*fogMix,
+    t.fog[1]*(1-fogMix)+wx.fogC[1]*fogMix,
+    t.fog[2]*(1-fogMix)+wx.fogC[2]*fogMix
+  );
+  scene.fogColor=fogColor;
+  scene.clearColor=new BABYLON.Color4(fogColor.r,fogColor.g,fogColor.b,1);
   scene.imageProcessingConfiguration.exposure=t.exp;
   scene.environmentIntensity=currentTOD==='night'?.045:(currentTOD==='dusk'?.2:1);
   nightMode=(currentTOD==='night'||currentTOD==='dusk');
+  if(starField)starField.isVisible=currentTOD==='night';
+  if(cloudMaterials.length)applyCloudTint();
+  syncNightPostFx();
 }
 let nightMode=false;
 
@@ -1605,21 +1646,40 @@ function _mkLightHalo(name,parent,col,size){
 }
 window._mkLightHalo=_mkLightHalo;
 
+const _beaconMat=new BABYLON.StandardMaterial('beaconLampM',scene);
+_beaconMat.disableLighting=true;_beaconMat.diffuseColor=new BABYLON.Color3(.16,.025,.02);
+_beaconMat.emissiveColor=new BABYLON.Color3(.08,.008,.004);_beaconMat.specularColor=BABYLON.Color3.Black();
+const _strobeMat=new BABYLON.StandardMaterial('strobeLampM',scene);
+_strobeMat.disableLighting=true;_strobeMat.diffuseColor=new BABYLON.Color3(.22,.24,.27);
+_strobeMat.emissiveColor=new BABYLON.Color3(.015,.018,.024);_strobeMat.specularColor=BABYLON.Color3.Black();
+const _navRedMat=new BABYLON.StandardMaterial('navRedLampM',scene);
+_navRedMat.disableLighting=true;_navRedMat.diffuseColor=new BABYLON.Color3(.22,.015,.01);
+_navRedMat.emissiveColor=new BABYLON.Color3(.72,.018,.008);_navRedMat.specularColor=BABYLON.Color3.Black();
+const _navGreenMat=new BABYLON.StandardMaterial('navGreenLampM',scene);
+_navGreenMat.disableLighting=true;_navGreenMat.diffuseColor=new BABYLON.Color3(.01,.2,.035);
+_navGreenMat.emissiveColor=new BABYLON.Color3(.015,.62,.045);_navGreenMat.specularColor=BABYLON.Color3.Black();
+const _taxiLampMat=new BABYLON.StandardMaterial('taxiLampM',scene);
+_taxiLampMat.disableLighting=true;_taxiLampMat.diffuseColor=new BABYLON.Color3(.2,.19,.16);
+_taxiLampMat.emissiveColor=new BABYLON.Color3(.7,.62,.42);_taxiLampMat.specularColor=BABYLON.Color3.Black();
 const beacon=BABYLON.MeshBuilder.CreateSphere('bc',{diameter:.26},scene);
-beacon.material=M.red;beacon.position.set(0,2.08,1.5);beacon.parent=exteriorRoot;
+beacon.material=_beaconMat;beacon.position.set(0,2.08,1.5);beacon.parent=exteriorRoot;
 const beaconHalo=_mkLightHalo('bcHalo',beacon,[1,.14,.06],2.1);
 const beaconBelly=beacon.clone('bcBelly');beaconBelly.position.set(0,-1.96,-2.5);beaconBelly.parent=exteriorRoot;
+const beaconBellyHalo=_mkLightHalo('bcBellyHalo',beaconBelly,[1,.14,.06],2.1);
 const strobeL=BABYLON.MeshBuilder.CreateSphere('stL',{diameter:.20},scene);
-strobeL.material=M.white;strobeL.position.set(-16.52,2.02,-3.18);strobeL.parent=exteriorRoot;
+strobeL.material=_strobeMat;strobeL.position.set(-16.52,2.02,-3.18);strobeL.parent=exteriorRoot;
 const strobeLHalo=_mkLightHalo('stLHalo',strobeL,[.92,.96,1],2.8);
-const strobeR=strobeL.clone('stR');strobeR.position.x=16.52;strobeR.parent=exteriorRoot;
-const strobeTail=strobeL.clone('stT');strobeTail.position.set(0,1.42,-18.25);strobeTail.parent=exteriorRoot;
+const strobeR=strobeL.clone('stR');strobeR.material=_strobeMat;strobeR.position.x=16.52;strobeR.parent=exteriorRoot;
+const strobeRHalo=_mkLightHalo('stRHalo',strobeR,[.92,.96,1],2.8);
+const strobeTail=strobeL.clone('stT');strobeTail.material=_strobeMat;strobeTail.position.set(0,1.42,-18.25);strobeTail.parent=exteriorRoot;
+const strobeTailHalo=_mkLightHalo('stTailHalo',strobeTail,[.92,.96,1],2.8);
 const navL=BABYLON.MeshBuilder.CreateSphere('nvL',{diameter:.18},scene);
-navL.material=M.red;navL.position.set(-16.56,2.02,-3.04);navL.parent=exteriorRoot;
+navL.material=_navRedMat;navL.position.set(-16.56,2.02,-3.04);navL.parent=exteriorRoot;
 const navLHalo=_mkLightHalo('nvLHalo',navL,[1,.1,.08],1.55);
-const navR=navL.clone('nvR');navR.material=M.green;navR.position.x=16.56;navR.parent=exteriorRoot;
+const navR=navL.clone('nvR');navR.material=_navGreenMat;navR.position.x=16.56;navR.parent=exteriorRoot;
 const navRHalo=_mkLightHalo('nvRHalo',navR,[.15,1,.28],1.55);
 const _taxiLampMesh=scene.getMeshByName('nTaxiL');
+if(_taxiLampMesh)_taxiLampMesh.material=_taxiLampMat;
 const taxiHalo=_taxiLampMesh?_mkLightHalo('bcTaxiHalo',_taxiLampMesh,[1,.96,.85],1.9):null;
 
 // Supersonic Prandtl-Glauert vapor cone (visible around Mach 0.96 - 1.05)
@@ -1834,9 +1894,11 @@ function updateFireAndSmoke(dt){
   /* Wet runway specular shimmer modulation */
   if(window._rwMats){
     const wet=(currentWeather&&currentWeather.rain>=1)?1:0;
+    const q=Math.max(0,Math.min(3,Number(window._gq)||0));
+    const gloss=[.20,.29,.39,.50][q],sharp=[22,30,40,52][q];
     for(const rm of window._rwMats){
       if(!rm)continue;
-      if(wet){rm.specularColor.set(.48,.52,.58);rm.specularPower=52;}
+      if(wet){rm.specularColor.set(gloss,gloss*1.04,gloss*1.12);rm.specularPower=sharp;}
       else{rm.specularColor.set(.12,.12,.12);rm.specularPower=18;}
     }
   }
@@ -4746,21 +4808,23 @@ function physicsStep(dt){
 
   const t=performance.now()*.001;
   const bl=(Math.sin(t*6)>.6)?1:.04;
-  M.red.emissiveColor=new BABYLON.Color3(.95*bl+.05,.08*bl,.05*bl);
-  const st=t%2;
-  const strobeOn=window._strobeOn!==false&&((st<.05)||(st>.15&&st<.2));
-  M.white.emissiveColor=new BABYLON.Color3(strobeOn?1:0,strobeOn?1:0,strobeOn?1:0);
+  _beaconMat.emissiveColor.set(.08+1.6*bl,.006+.055*bl,.003+.025*bl);
+  const st=t%1.2;
+  const strobeOn=window._strobeOn!==false&&(st<.045||(st>.095&&st<.14)||(st>.58&&st<.625));
+  _strobeMat.emissiveColor.setAll(strobeOn?2.4:.015);
   const navVis=window._navOn!==false;
   navL.setEnabled(navVis);navR.setEnabled(navVis);
   try{
     const extVis=camMode!==1;
-    const bcScale=(nightMode?1.35:0.85)*(0.45+0.85*bl);
+    const bcScale=(nightMode?1.8:1.05)*(0.45+0.85*bl);
     if(beaconHalo){beaconHalo.setEnabled(extVis&&bl>0.4);beaconHalo.scaling.setAll(bcScale);}
-    const stSc=nightMode?1.45:0.85;
-    if(strobeLHalo){strobeLHalo.setEnabled(extVis&&strobeOn);strobeLHalo.scaling.setAll(stSc);}
-    if(navLHalo)navLHalo.setEnabled(extVis&&navVis);
-    if(navRHalo)navRHalo.setEnabled(extVis&&navVis);
+    if(beaconBellyHalo){beaconBellyHalo.setEnabled(extVis&&bl>0.4);beaconBellyHalo.scaling.setAll(bcScale);}
+    const stSc=nightMode?2.0:1.15;
+    for(const halo of [strobeLHalo,strobeRHalo,strobeTailHalo])if(halo){halo.setEnabled(extVis&&strobeOn);halo.scaling.setAll(stSc);}
+    if(navLHalo){navLHalo.setEnabled(extVis&&navVis);navLHalo.scaling.setAll(nightMode?2.0:1.25);}
+    if(navRHalo){navRHalo.setEnabled(extVis&&navVis);navRHalo.scaling.setAll(nightMode?2.0:1.25);}
     if(taxiHalo)taxiHalo.setEnabled(extVis&&landingOn&&plane.gearPos>.4&&(nightMode||plane.onGround));
+    _taxiLampMat.emissiveColor.setAll(landingOn&&plane.gearPos>.4?1.3:.02);
     const tailEm=nightMode?.38:(currentTOD==='golden'?.10:0);
     if(M.tail&&M.tail.emissiveTexture)M.tail.emissiveColor.set(tailEm,tailEm,tailEm*1.08);
     if(M.otherTail&&M.otherTail.emissiveColor)M.otherTail.emissiveColor.set(tailEm*.28,tailEm*.28,tailEm*.32);
@@ -6801,6 +6865,9 @@ function makeCloudTex(seed,softness){
 }
 const cloudRoot=new BABYLON.TransformNode('cloudRoot',scene);
 const cloudMaterials=[];
+const cloudMeshes=[];
+let graphicsQualityLevel=0;
+let cloudImmersion=0;
 function createClouds(){
   const texA=makeCloudTex(7,1.0);
   const texB=makeCloudTex(13,1.4);
@@ -6827,21 +6894,32 @@ function createClouds(){
       const p=BABYLON.MeshBuilder.CreatePlane('c'+L+'_'+i,{size},scene);
       p.material=mat;p.billboardMode=BABYLON.Mesh.BILLBOARDMODE_ALL;
       p.parent=grp;p.isPickable=false;p.alphaIndex=i*3;
+      cloudMeshes.push({mesh:p,index:cloudMeshes.length});
       const ang=Math.random()*Math.PI*2,dist=1200+Math.random()*22000;
       grp.position.set(Math.cos(ang)*dist,cfg.minY+Math.random()*(cfg.maxY-cfg.minY),Math.sin(ang)*dist);
       grp.parent=cloudRoot;
     }
+    const rim=new BABYLON.FresnelParameters();
+    rim.isEnabled=true;rim.leftColor=new BABYLON.Color3(.16,.18,.22);
+    rim.rightColor=new BABYLON.Color3(1,.82,.62);rim.bias=.22;rim.power=2.4;
+    mat.emissiveFresnelParameters=rim;
   }
 }
 function applyCloudTint(){
   const b=currentWeather.cloudB;
+  const nightScale=currentTOD==='night'?.28:(currentTOD==='dusk'?.52:1);
   for(const c of cloudMaterials){
     c.mat.diffuseColor=new BABYLON.Color3(.7*b,.7*b,.75*b);
-    c.mat.emissiveColor=new BABYLON.Color3(b,b,b);
+    c.mat.emissiveColor=new BABYLON.Color3(b*nightScale,b*nightScale,b*nightScale);
   }
+  const qualityCounts=[12,22,32,40];
+  const weatherScale=Math.max(.2,Math.min(1,currentWeather.cloudCount/1.8));
+  const visibleCount=Math.ceil(qualityCounts[graphicsQualityLevel]*weatherScale);
+  for(const cloud of cloudMeshes)cloud.mesh.setEnabled(cloud.index<visibleCount);
 }
 
-let rainPS=null, snowPS=null;
+let rainPS=null, snowPS=null,weatherVisualObserver=null;
+let lightningTimer=0,lightningFlash=0,lightningNext=0;
 function setupPrecipitation(){
   if(!rainPS){
     rainPS=new BABYLON.ParticleSystem('rain',1200,scene);
@@ -6880,22 +6958,63 @@ function setupPrecipitation(){
     snowPS.minEmitPower=.3;snowPS.maxEmitPower=.8;
     snowPS.start();snowPS.stop();
   }
+  if(!weatherVisualObserver){
+    lightningNext=5+Math.random()*9;
+    weatherVisualObserver=scene.onBeforeRenderObservable.add(()=>{
+      const dt=Math.min(.1,engine.getDeltaTime()/1000);
+      if(currentWeather.rain>=2){
+        lightningTimer+=dt;
+        if(lightningFlash>0){
+          lightningFlash=Math.max(0,lightningFlash-dt);
+          const flash=lightningFlash>.06?1:.45;
+          const diffuse=1+Math.min(.12,Number(window._cloudImmersion||0)*.12);
+          hemi.intensity=(TOD[currentTOD]||TOD.noon).hemi*currentWeather.hemi*diffuse+flash*2.2;
+          if(skyMat)skyMat.luminance=Math.max(.045,flash*1.35);
+        }else{
+          const diffuse=1+Math.min(.12,Number(window._cloudImmersion||0)*.12);
+          hemi.intensity=(TOD[currentTOD]||TOD.noon).hemi*currentWeather.hemi*diffuse;
+          if(skyMat)skyMat.luminance=currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)*Math.max(.45,currentWeather.sun+.25);
+          if(lightningTimer>=lightningNext){
+            lightningTimer=0;lightningFlash=.11+Math.random()*.1;lightningNext=5+Math.random()*11;
+            if(window._triggerAtmosLightning)window._triggerAtmosLightning();
+          }
+        }
+      }else if(lightningFlash>0){
+        lightningFlash=0;lightningTimer=0;
+        applyEnvironment();
+      }
+      if(rainPS&&rainPS.isStarted()){
+        rainPS.emitter.copyFrom(plane.pos);
+        const vx=windVec.x-plane.vel.x,vz=windVec.z-plane.vel.z;
+        rainPS.direction1.set(vx*.12,-42,vz*.12);
+        rainPS.direction2.set(vx*.16+1,-34,vz*.16-1);
+      }
+      if(snowPS&&snowPS.isStarted()){
+        snowPS.emitter.copyFrom(camera.position);
+        const vx=windVec.x-plane.vel.x,vz=windVec.z-plane.vel.z;
+        snowPS.direction1.set(vx*.035,-1.2,vz*.035);
+        snowPS.direction2.set(vx*.055-.25,-1.8,vz*.055+.25);
+      }
+    });
+  }
 }
 function applyWeatherVisuals(){
   applyCloudTint();
   setupPrecipitation();
   if(!rainPS||!snowPS)return;
   if(currentWeather.rain>=1){
-    rainPS.emitRate=currentWeather.rain>=2?950:520;
+    rainPS.emitRate=(currentWeather.rain>=2?850:500)*[.32,.55,.78,1][graphicsQualityLevel];
     if(!rainPS.isStarted())rainPS.start();
   } else { if(rainPS.isStarted())rainPS.stop(); }
   if(currentWeather.snow>=1){
+    snowPS.emitRate=260*[.32,.55,.78,1][graphicsQualityLevel];
     if(!snowPS.isStarted())snowPS.start();
   } else { if(snowPS.isStarted())snowPS.stop(); }
 }
 
 try{
   const pipeline=new BABYLON.DefaultRenderingPipeline('dp',true,scene,[camera]);
+  window._renderPipeline=pipeline;
   pipeline.fxaaEnabled=!isTouchDev;pipeline.samples=1;pipeline.sharpenEnabled=!isTouchDev;pipeline.sharpen.edgeAmount=.28;pipeline.sharpen.colorAmount=1;
   pipeline.bloomEnabled=!isTouchDev;pipeline.bloomThreshold=.82;
   pipeline.bloomWeight=.25;pipeline.bloomKernel=48;
@@ -9796,7 +9915,7 @@ const _beamFade=(()=>{const t=new BABYLON.DynamicTexture('llBeamFadeT',{width:4,
       l._cone.position.set(sx*5.5*kS,(-1.3-18)*kS,(5+175)*kS);l._cone.scaling.setAll(kS);
       l._coneInner.position.set(sx*5.5*kS,(-1.3-14)*kS,(5+140)*kS);l._coneInner.scaling.setAll(kS);
       l.intensity=night?52*altRamp:(dim?20:7);l.range=night?3600:1600;l.angle=night?1.0:.78;l.exponent=night?1.4:2.0;
-      l._cone.material.alpha=night?.035:.018;l._coneInner.material.alpha=night?.03:.015;
+      l._cone.material.alpha=night?.05:.018;l._coneInner.material.alpha=night?.04:.015;
     });
     // nose-gear taxi light: on with the landing lights while the gear is down
     if(!window._taxiFlare){window._taxiFlare=_mkFlare('taxiFlare',aircraftRoot,[1,.97,.9]);}
@@ -10859,7 +10978,9 @@ function xfUpdate(dt){
     if(XF.t.mb>20){faults.clear('MICROBURST');XF.t.mb=0;showMsg('MICROBURST CLEARED',2500);}}
   else XF.t.mb=0;
   if(f('LIGHTNING')){XF.t.lg=(XF.t.lg||0)+dt;
-    if(Math.random()<dt*5){const w=document.getElementById('wxFlash');if(w){w.style.opacity='.8';setTimeout(()=>w.style.opacity='0',70);}plane.angVel.x+=(Math.random()-.5)*.25;plane.angVel.z+=(Math.random()-.5)*.35;camState.shake=Math.max(camState.shake,1.2);}
+    if(Math.random()<dt*5){const w=document.getElementById('wxFlash');if(w){w.style.opacity='.8';setTimeout(()=>w.style.opacity='0',70);}
+      if(window._triggerAtmosLightning)window._triggerAtmosLightning();
+      plane.angVel.x+=(Math.random()-.5)*.25;plane.angVel.z+=(Math.random()-.5)*.35;camState.shake=Math.max(camState.shake,1.2);}
     if(XF.t.lg>4){faults.clear('LIGHTNING');XF.t.lg=0;showMsg('LIGHTNING · SYSTEMS NOMINAL',2500);}}
   else XF.t.lg=0;
   if(f('ASH')){if(XF.fog0===null){XF.fog0={d:scene.fogDensity,c:scene.fogColor.clone()};}scene.fogDensity=Math.max(scene.fogDensity,.0011);scene.fogColor=new BABYLON.Color3(.25,.2,.17);
@@ -10945,8 +11066,16 @@ function xfUpdate(dt){
         const t=Math.max(0,Math.min(1,(ang-(th-.08))/.16));
         r=1.3;gC=.12+t*1.18;b2=.08+t*1.12;k=1;
       }
-      q.pm.emissiveColor.set(r*k,gC*k,b2*k);q.pm.diffuseColor.set(r*k,gC*k,b2*k);
-      if(q.gm){q.gm.emissiveColor.set(Math.min(1,r*k),Math.min(1,gC*k),Math.min(1,b2*k));q.gl.visibility=(dz>0&&hd<12000)?(nt?.9:.5)*Math.min(1,hd/300)*k:0;q.gl.scaling.setAll(1+hd/900);}}}
+      const lampGain=nt?1.35:1;
+      q.pm.emissiveColor.set(r*k*lampGain,gC*k*lampGain,b2*k*lampGain);
+      q.pm.diffuseColor.set(r*k,gC*k,b2*k);
+      if(q.gm){
+        q.gm.emissiveColor.set(Math.min(1,r*k*lampGain),Math.min(1,gC*k*lampGain),Math.min(1,b2*k*lampGain));
+        const inApproach=dz>0&&hd<20000;
+        const rangeFade=1-Math.max(0,Math.min(1,(hd-12000)/8000));
+        q.gl.visibility=inApproach?(nt?.95:.58)*rangeFade*(.65+.35*k):0;
+        q.gl.scaling.setAll(Math.min(34,1+hd/550));
+      }}}
 }
 scene.registerBeforeRender(()=>{try{xfUpdate(Math.min(.05,engine.getDeltaTime()/1000));}catch(e){}});
 (function(){const nl=new BABYLON.SpotLight('noseL',new BABYLON.Vector3(0,-1.5,16),new BABYLON.Vector3(0,-.18,1),1.3,1.2,scene);nl.parent=aircraftRoot;nl.intensity=16;nl.range=700;nl.diffuse=new BABYLON.Color3(1,.95,.8);
@@ -13989,7 +14118,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         p._o=new V3(Math.cos(a)*rr*cl.w*(1-hgt*.55),hgt*cl.w*cl.tall,Math.sin(a)*rr*cl.w*.7*(1-hgt*.55));
         const sz=cl.w*(.58+Math.random()*.58)*(1-hgt*.32);p.scaling.set(sz,sz,sz);p._hgt=hgt;p._cl=cl;p._k=k;}};
       sps.initParticles();
-      let tint=1,mistDiv=null;
+      let tint=1,mistDiv=null,immersion=0,particleQuality=.35;
       try{
         mistDiv=document.createElement('div');
         mistDiv.id='cloudMistOverlay';
@@ -13998,7 +14127,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
       }catch(e){}
       sps.updateParticle=p=>{const cl=p._cl,px=plane.pos.x,pz=plane.pos.z,prefs=cloudPrefs();
         const wx=((cl.x-px)%TILE+TILE*1.5)%TILE-TILE/2,wz=((cl.z-pz)%TILE+TILE*1.5)%TILE-TILE/2;
-        p.isVisible=p._k<PER&&cloudIsVisible(cl,prefs);
+        p.isVisible=p._k<Math.max(1,Math.ceil(PER*particleQuality))&&cloudIsVisible(cl,prefs);
         p.position.set(px+wx+p._o.x,cl.y+p._o.y,pz+wz+p._o.z);
         const l=(.62+.38*p._hgt)*tint;
         if(currentTOD==='golden'||currentTOD==='dusk'){
@@ -14015,7 +14144,9 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
       sps.setParticles();
       scene.onBeforeRenderObservable.add(()=>{
         fr++;
-        const step=(window._gq>=2?5:8);
+        const qLevel=Math.max(0,Math.min(3,Number(window._gq)||0));
+        particleQuality=[.35,.55,.78,1][qLevel];
+        const step=(qLevel>=2?5:8);
         const moved=(Math.abs(plane.pos.x-lastPx)+Math.abs(plane.pos.z-lastPz))>110;
         if((fr%step)!==0&&!moved)return;
         lastPx=plane.pos.x;lastPz=plane.pos.z;
@@ -14026,17 +14157,21 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         sps.setParticles();
         if(mistDiv){
           let inCloud=0;const prefs=cloudPrefs();
+          const cp=(scene.activeCamera&&scene.activeCamera.globalPosition)||camera.position;
           for(let i=0;i<C.length;i++){
             const cl=C[i];
             if(!cloudIsVisible(cl,prefs))continue;
-            const wx=((cl.x-plane.pos.x)%TILE+TILE*1.5)%TILE-TILE/2;
-            const wz=((cl.z-plane.pos.z)%TILE+TILE*1.5)%TILE-TILE/2;
-            const dy=plane.pos.y-(cl.y+cl.w*cl.tall*.45);
+            const wx=((cl.x-cp.x)%TILE+TILE*1.5)%TILE-TILE/2;
+            const wz=((cl.z-cp.z)%TILE+TILE*1.5)%TILE-TILE/2;
+            const dy=cp.y-(cl.y+cl.w*cl.tall*.45);
             const rx=Math.hypot(wx,wz)/(cl.w*.75),ry=Math.abs(dy)/(cl.w*cl.tall*.65+120);
             const d=Math.hypot(rx,ry);
             if(d<1)inCloud=Math.max(inCloud,1-d);
           }
-          mistDiv.style.opacity=inCloud>0.02?String(Math.min(.62,inCloud*.68).toFixed(3)):'0';
+          const dt=Math.min(.1,engine.getDeltaTime()/1000),target=inCloud>0.02?Math.min(.9,inCloud*.85):0;
+          immersion+=(target-immersion)*(1-Math.exp(-dt*2.4));
+          window._cloudImmersion=immersion;
+          mistDiv.style.opacity=String(Math.min(.7,immersion*[0,.18,.55,.75][qLevel]).toFixed(3));
           if(inCloud>0.2&&!plane.onGround){
             plane.turbTimer=Math.max(plane.turbTimer||0,.12);
           }
@@ -14118,16 +14253,20 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         dp.imageProcessing.vignetteWeight=.8;dp.bloomKernel=48;}
       const NAMES=['LOW','MEDIUM','HIGH','ULTRA'];
       let q=-1;
-      const setQ=(n,quiet)=>{n=Math.max(0,Math.min(3,n));if(n===q)return;q=n;window._gq=n;
+      const setQ=(n,quiet)=>{n=Math.max(0,Math.min(3,n));if(n===q)return;q=n;window._gq=n;graphicsQualityLevel=n;
         // never render below the screen's own resolution; higher levels use the display's extra pixel density
         const dpr=window.devicePixelRatio||1;
         engine.setHardwareScalingLevel(1/Math.min(dpr,[1,1.25,1.5,2][n]));
         if(dp){dp.samples=[1,1,1,2][n];dp.fxaaEnabled=n>=1;dp.sharpenEnabled=n>=1;dp.sharpen.edgeAmount=n>=2?.32:.4;dp.sharpen.colorAmount=1;
-          dp.bloomEnabled=n>=1;dp.bloomWeight=[0,.24,.28,.34][n];}
+          dp.bloomEnabled=n>=1&&(n>=2||nightMode);dp.bloomWeight=(nightMode?[0,.12,.2,.26]:[0,.18,.24,.3])[n];}
         try{if(window._glow)window._glow.isEnabled=n>=1;}catch(e){}
+        applyCloudTint();
+        if(rainPS&&rainPS.isStarted())rainPS.emitRate=(currentWeather.rain>=2?850:500)*[.32,.55,.78,1][n];
+        if(snowPS&&snowPS.isStarted())snowPS.emitRate=260*[.32,.55,.78,1][n];
+        syncNightPostFx();
         try{const c=window._csm;if(c){sun.shadowEnabled=n>=1;c.numCascades=[1,2,2,3][n];c.shadowMaxZ=[350,550,850,1200][n];c.filteringQuality=n>=2?BABYLON.ShadowGenerator.QUALITY_MEDIUM:BABYLON.ShadowGenerator.QUALITY_LOW;}}catch(e){console.warn('q shadows',e);}
-        try{if(n>=3&&!window._vls&&window._mkGodrays)window._vls=window._mkGodrays();
-            else if(n<3&&window._vls){window._vls.dispose(camera);window._vls=null;}}catch(e){console.warn('q godrays',e);}
+        try{if(n>=2&&!window._vls&&window._mkGodrays)window._vls=window._mkGodrays();
+            else if(n<2&&window._vls){window._vls.dispose(camera);window._vls=null;}}catch(e){console.warn('q godrays',e);}
         try{terrainMat.detailMap&&(terrainMat.detailMap.isEnabled=n>=1);}catch(e){}
         try{if(trunkMesh)trunkMesh.isVisible=n>=1;if(window._rtMesh)window._rtMesh.isVisible=n>=1;}catch(e){}
         try{
@@ -14179,7 +14318,11 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     }catch(e){console.warn('detail',e);}
     try{const st=document.createElement('style');st.textContent='body.photoMode *{visibility:hidden!important}body.photoMode #renderCanvas{visibility:visible!important}';document.head.appendChild(st);
       window.addEventListener('keydown',e=>{if(e.code==='KeyU'&&!/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName||''))document.body.classList.toggle('photoMode');});}catch(e){}
-    scene.onBeforeRenderObservable.add(()=>{try{const a=Math.min(1,plane.pos.y/9000);scene.fogDensity=currentWeather.fogD*(1-a*.55);}catch(e){}});
+    scene.onBeforeRenderObservable.add(()=>{try{
+      const a=Math.min(1,plane.pos.y/9000),q=Math.max(0,Math.min(3,Number(window._gq)||0));
+      const inCloud=Number(window._cloudImmersion)||0,cloudFog=[0,.0001,.0003,.0005][q];
+      scene.fogDensity=currentWeather.fogD*(1-a*.55)+inCloud*cloudFog;
+    }catch(e){}});
   })();
 
   /* ================= GRAPHICS v5 · MSFS-STYLE ATMOSPHERE ================= */
@@ -14196,7 +14339,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     const COMMON=`
 precision highp float;
 uniform vec3 uSunDir,uMoonDir,uZenith,uHorizon,uHorizonSun,uSunCol,uCloudLit,uCloudShade,uCamPos,uAmb;
-uniform float uNight,uCloudCov,uCloudOpacity,uCirrus,uSunVis,uTime,uPost,uMoonI,uCloudHi,uOct;
+uniform float uNight,uCloudCov,uCloudOpacity,uCirrus,uSunVis,uTime,uPost,uMoonI,uCloudHi,uOct,uLightning;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float h31(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -14246,14 +14389,15 @@ vec3 clouds(vec3 d,vec3 col,float lodk){
     cc+=uSunCol*.10*pow(max(dot(d,uSunDir),0.),5.)*(1.-dens*.7)*uSunVis;
     cc=mix(cc,hz,(1.-fade)*.7+exp(-d.y*9.)*.35);
     col=mix(col,cc,dens*fade*clamp(.15+uCloudCov*1.6,0.,1.)*uCloudOpacity);}
-  if(uCirrus>.01&&uCamPos.y<9000.){
-    float t=(9800.-uCamPos.y)/d.y;
+  if(uCirrus>.01&&uCamPos.y<10600.){
+    float t=(10500.-uCamPos.y)/d.y;
     vec2 w=uCamPos.xz+d.xz*t;
     vec2 q=vec2(w.x*.00010+w.y*.00005,w.y*.00026-w.x*.00007)+vec2(uTime*.006,0.);
     float fw=.0009*t/max(d.y,.02)*.00026*lodk;
     float n=fbmL(q*1.0+fbmL(q*.6,fw)*1.3,fw);
     float a=smoothstep(.46,.84,n)*uCirrus*fade;
     vec3 cc=uCloudLit*1.08+uSunCol*.14*pow(max(dot(d,uSunDir),0.),4.)*uSunVis;
+    cc=mix(cc,vec3(.96,.98,1.),uLightning*.78);
     cc=mix(cc,hz,exp(-d.y*8.)*.5);
     col=mix(col,cc,a*.62*uCloudOpacity);}
   return col;}
@@ -14285,6 +14429,7 @@ vec3 skyFull(vec3 d,bool disc,float lodk){
   vec3 c=skyBase(d,disc);
   if(disc){c=stars(d,c);c=moon(d,c);}
   c=clouds(d,c,lodk);
+  c+=vec3(.18,.22,.34)*uLightning;
   return c;}
 `;
 
@@ -14343,7 +14488,7 @@ void main(){
   if(uPost<.5){col=aces(col*1.18);col=pow(col,vec3(1./2.2));}
   gl_FragColor=vec4(col,1.);}`;
 
-    const UNI=['worldViewProjection','world','uSunDir','uMoonDir','uZenith','uHorizon','uHorizonSun','uSunCol','uCloudLit','uCloudShade','uCamPos','uAmb','uNight','uCloudCov','uCloudOpacity','uCirrus','uSunVis','uTime','uPost','uMoonI','uCloudHi','uFogCol','uWaterCol','uShallow','uFogD','uWind','uChop','uCloudRefl','uOct','uWaves'];
+    const UNI=['worldViewProjection','world','uSunDir','uMoonDir','uZenith','uHorizon','uHorizonSun','uSunCol','uCloudLit','uCloudShade','uCamPos','uAmb','uNight','uCloudCov','uCloudOpacity','uCirrus','uSunVis','uTime','uPost','uMoonI','uCloudHi','uLightning','uFogCol','uWaterCol','uShallow','uFogD','uWind','uChop','uCloudRefl','uOct','uWaves'];
     const mats=[];
     let skyM=null,waterM=null;
     try{skyM=new SM('gfx5sky',scene,{vertex:'gfx5sky',fragment:'gfx5sky'},{attributes:['position'],uniforms:UNI});skyM.backFaceCulling=false;skyM.disableDepthWrite=true;skyM.fogEnabled=false;skybox.material=skyM;mats.push(skyM);}catch(e){console.warn('[gfx5] sky',e);skyM=null;}
@@ -14354,13 +14499,58 @@ void main(){
     function kf(el){if(el<=KF[0][0])return KF[0].slice(1);for(let i=1;i<KF.length;i++){if(el<=KF[i][0]){const a=KF[i-1],b=KF[i],t=sstep(0,1,(el-a[0])/(b[0]-a[0]));return[mix3(a[1],b[1],t),mix3(a[2],b[2],t),mix3(a[3],b[3],t)];}}return KF[KF.length-1].slice(1);}
     function sunRad(el){const t=sstep(-1,45,el);const c=t<.35?mix3([1,.36,.12],[1,.70,.46],t/.35):mix3([1,.70,.46],[1,.955,.9],(t-.35)/.65);return mul3(c,sstep(-5,1.5,el));}
     const WXM={CLEAR:{oc:0,cov:.30,cir:.65,hi:4300},CLOUDY:{oc:.42,cov:.66,cir:.25,hi:3600},RAIN:{oc:.80,cov:.88,cir:0,hi:2300},STORM:{oc:.93,cov:.97,cir:0,hi:1900},FOG:{oc:.78,cov:.15,cir:0,hi:900},SNOW:{oc:.66,cov:.80,cir:.05,hi:2600},CROSSWIND:{oc:.08,cov:.36,cir:.5,hi:4300},TURBULENT:{oc:.30,cov:.58,cir:.2,hi:3400}};
-    const st=window._sky5={el:30,hor:[.4,.5,.6],hs:[.5,.5,.5],zen:[.07,.2,.55],sunCol:[1,.95,.9],sunVis:1,oc:0,fogMix:0,lit:[1,1,1],shade:[.5,.55,.65],amb:[.2,.3,.45],night:0,tick:0};
+    const st=window._sky5={el:30,hor:[.4,.5,.6],hs:[.5,.5,.5],zen:[.07,.2,.55],sunCol:[1,.95,.9],sunVis:1,oc:0,fogMix:0,lit:[1,1,1],shade:[.5,.55,.65],amb:[.2,.3,.45],night:0,lightning:0,tick:0};
     const vec={};['uSunDir','uMoonDir','uZenith','uHorizon','uHorizonSun','uSunCol','uCloudLit','uCloudShade','uCamPos','uAmb','uFogCol','uWaterCol','uShallow'].forEach(k=>vec[k]=new V3());
     const setAll=(fn)=>{for(const m of mats)try{fn(m);}catch(e){}};
     const setV=(k,a)=>{vec[k].set(a[0],a[1],a[2]);setAll(m=>m.setVector3(k,vec[k]));};
     const setF=(k,v)=>setAll(m=>m.setFloat(k,v));
     const hg=(c,g)=>(1-g*g)/Math.pow(1+g*g-2*g*c,1.5);
     const tmpF=new V3();
+    let boltMeshes=[],boltUntil=0,lastBolt=0;
+    let boltOuterMat=null,boltCoreMat=null;
+    function clearBolt(){
+      boltMeshes.forEach(m=>m.dispose());boltMeshes.length=0;boltUntil=0;
+    }
+    function makeBolt(){
+      const now=performance.now();
+      if(now-lastBolt<500)return;
+      lastBolt=now;st.lightning=1;
+      if((window._gq||0)<2)return;
+      clearBolt();
+      try{
+        if(!boltOuterMat){
+          boltOuterMat=new BABYLON.StandardMaterial('atmosLightningOuter',scene);
+          boltOuterMat.disableLighting=true;boltOuterMat.emissiveColor=new BABYLON.Color3(.16,.3,1);
+          boltOuterMat.alpha=.48;boltOuterMat.alphaMode=BABYLON.Engine.ALPHA_ADD;boltOuterMat.disableDepthWrite=true;
+          boltCoreMat=new BABYLON.StandardMaterial('atmosLightningCore',scene);
+          boltCoreMat.disableLighting=true;boltCoreMat.emissiveColor=new BABYLON.Color3(.72,.86,1);
+          boltCoreMat.alpha=.96;boltCoreMat.alphaMode=BABYLON.Engine.ALPHA_ADD;boltCoreMat.disableDepthWrite=true;
+        }
+        const cam=scene.activeCamera||camera,cp=cam.globalPosition||cam.position;
+        const fwd=cam.getDirection(BABYLON.Axis.Z).normalize();
+        const right=BABYLON.Vector3.Cross(fwd,BABYLON.Axis.Y).normalize();
+        const wm=WXM[(currentWeather&&currentWeather.name)||'CLEAR']||WXM.CLEAR;
+        const topY=Math.max(cp.y+1100,wm.hi+1000),bottomY=Math.max(100,Math.min(topY-300,wm.hi-700));
+        const center=cp.add(fwd.scale(1600)),points=[];
+        for(let i=0;i<=12;i++){
+          const t=i/12,side=(i===0||i===12)?0:(Math.random()-.5)*190;
+          points.push(new BABYLON.Vector3(center.x+right.x*side+(Math.random()-.5)*45,
+            topY+(bottomY-topY)*t,center.z+right.z*side+(Math.random()-.5)*45));
+        }
+        const addTube=(path,radius,material)=>{
+          const mesh=BABYLON.MeshBuilder.CreateTube('atmosLightning',{path,radius,tessellation:5},scene);
+          mesh.material=material;mesh.isPickable=false;mesh.applyFog=false;mesh.alwaysSelectAsActiveMesh=true;boltMeshes.push(mesh);
+        };
+        addTube(points,3.8,boltOuterMat);addTube(points,.85,boltCoreMat);
+        const branchAt=5+Math.floor(Math.random()*5),branch=[points[branchAt].clone()];
+        for(let i=1;i<=4;i++){
+          const p=points[branchAt+i];
+          branch.push(new BABYLON.Vector3(p.x+right.x*i*32,p.y,p.z+right.z*i*32));
+        }
+        addTube(branch,1.2,boltCoreMat);boltUntil=now+190;
+      }catch(e){console.warn('[gfx5] lightning bolt',e);clearBolt();}
+    }
+    window._triggerAtmosLightning=makeBolt;
     function recompute(){
       const sd=sun.direction,sx=-sd.x,sy=-sd.y,sz=-sd.z,len=Math.hypot(sx,sy,sz)||1;
       const dx=sx/len,dy=sy/len,dz=sz/len;
@@ -14369,6 +14559,9 @@ void main(){
       const cp=window._cloudLayerPrefs||{};
       let [zen,hor,hs]=kf(el);
       const sc=sunRad(el),oc=wm.oc;
+      const altitudeFt=Math.max(0,plane.pos.y*3.28084),altitude=sstep(15000,35000,altitudeFt);
+      zen=mix3(zen,[.004,.012,.038],altitude*.88);
+      hor=add3(hor,[.012*altitude,.018*altitude,.03*altitude]);
       const g=lum3(hor);
       const grayHor=[g*.95,g,g*1.07],grayZen=[g*.72,g*.78,g*.9];
       zen=mix3(zen,add3(grayZen,mul3(zen,.25)),oc*.88);hor=mix3(hor,grayHor,oc*.85);hs=mix3(hs,mix3(hor,hs,.25),oc*.9);
@@ -14381,7 +14574,7 @@ void main(){
       let lit=add3(mul3(sc,1.05*sunVis+.12),amb);
       lit=mix3(lit,mul3([1,1.02,1.06],lum3(hor)*1.5+.02),oc*.7);
       let shade=add3(mul3(amb,1.05),[.05,.06,.09]);shade=mul3(shade,1-oc*.45);
-      Object.assign(st,{el,hor,hs,zen,sunCol:sc,sunVis,oc,fogMix,lit,shade,amb,night,dir:[dx,dy,dz]});
+      Object.assign(st,{el,hor,hs,zen,sunCol:sc,sunVis,oc,fogMix,lit,shade,amb,night,altitude,dir:[dx,dy,dz]});
       vec.uSunDir.set(dx,dy,dz);setAll(m=>m.setVector3('uSunDir',vec.uSunDir));
       let mx=-dx*.8+.25,my=-dy*.75+.34,mz=-dz*.8+.1;const ml=Math.hypot(mx,my,mz);vec.uMoonDir.set(mx/ml,my/ml,mz/ml);setAll(m=>m.setVector3('uMoonDir',vec.uMoonDir));
       setV('uZenith',zen);setV('uHorizon',hor);setV('uHorizonSun',hs);setV('uSunCol',sc);setV('uCloudLit',lit);setV('uCloudShade',shade);setV('uAmb',amb);
@@ -14418,23 +14611,92 @@ void main(){
       vec.uFogCol.set(fa[0]*k,fa[1]*k,fa[2]*k);
       if(waterM){waterM.setVector3('uFogCol',vec.uFogCol);waterM.setFloat('uFogD',scene.fogDensity);}
     }
+    try{
+      const ws=document.createElement('canvas'),ctx=ws.getContext('2d');
+      if(!ctx)throw new Error('Canvas 2D context is unavailable');
+      ws.id='windshieldWeatherOverlay';
+      ws.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:8;display:none;';
+      document.body.appendChild(ws);
+      const drops=Array.from({length:360},()=>({x:Math.random(),y:Math.random(),seed:Math.random()}));
+      let wsW=0,wsH=0,wsDpr=1,wsAccum=0,wipeTime=0;
+      function drawWindshieldWeather(){
+        const q=Number(window._gq)||0;
+        const inCockpit=typeof camMode!=='undefined'&&camMode===1;
+        const wet=!!(currentWeather&&(currentWeather.rain>0||currentWeather.snow>0));
+        const ice=clamp(Number(window._windshieldIceLevel)||0,0,1);
+        if(q<2||!inCockpit||(!wet&&ice<.01)){ws.style.display='none';return;}
+        ws.style.display='block';
+        const dt=Math.min(.05,engine.getDeltaTime()/1000);wsAccum+=dt;
+        if(wsAccum<1/30)return;
+        wsAccum=0;
+        const dpr=Math.min(window.devicePixelRatio||1,2),w=window.innerWidth,h=window.innerHeight;
+        if(w!==wsW||h!==wsH||dpr!==wsDpr){
+          wsW=w;wsH=h;wsDpr=dpr;ws.width=Math.round(w*dpr);ws.height=Math.round(h*dpr);
+          ctx.setTransform(dpr,0,0,dpr,0,0);
+        }
+        ctx.clearRect(0,0,w,h);
+        const isSnow=currentWeather.name==='SNOW'||currentWeather.snow>0;
+        if(wet){
+          const kias=Math.max(0,(plane.speed||0)*1.94384);
+          const speed=65+kias*.68,relativeWindX=windVec.x-plane.vel.x,relativeWindZ=windVec.z-plane.vel.z;
+          const right=(scene.activeCamera||camera).getDirection(BABYLON.Axis.X);
+          const shear=clamp((relativeWindX*right.x+relativeWindZ*right.z)/Math.max(45,plane.speed||0),-.42,.42);
+          const count=q===2?170:320;
+          ctx.lineWidth=1.15;ctx.strokeStyle=isSnow?'rgba(224,239,255,.4)':'rgba(190,222,255,.46)';
+          ctx.fillStyle=isSnow?'rgba(240,248,255,.55)':'rgba(220,240,255,.5)';
+          for(let i=0;i<count;i++){
+            const d=drops[i],len=isSnow?2+d.seed*4:4+d.seed*Math.min(25,speed*.08);
+            d.x+=shear*dt*.2;d.y+=dt*(isSnow?55+d.seed*90:speed*(.6+d.seed*.55))/h;
+            if(d.y>1.02||d.x<-.05||d.x>1.05){d.y=-.03;d.x=Math.random();d.seed=Math.random();}
+            const x=d.x*w,y=d.y*h;
+            ctx.globalAlpha=isSnow ? .35 : .22+d.seed*.34;
+            ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+shear*len,y+len);ctx.stroke();
+            if(!isSnow){ctx.beginPath();ctx.ellipse(x,y,1.3,2.1,0,0,Math.PI*2);ctx.fill();}
+          }
+          ctx.globalAlpha=1;
+          wipeTime+=dt*((currentWeather.rain>=2)?3.6:2.4);
+          const wipe=.5-.5*Math.cos(wipeTime);
+          if(wipe>.02){
+            ctx.globalCompositeOperation='destination-out';ctx.strokeStyle='rgba(0,0,0,1)';
+            ctx.lineWidth=Math.max(18,Math.min(w*.035,42));ctx.lineCap='round';
+            for(const cx of [w*.39,w*.61]){
+              ctx.beginPath();ctx.arc(cx,h*.98,w*.255,Math.PI*1.15,Math.PI*1.15+wipe*1.05);ctx.stroke();
+            }
+            ctx.globalCompositeOperation='source-over';
+          }
+        }
+        if(ice>.01){
+          const frost=ctx.createRadialGradient(w*.5,h*.52,Math.min(w,h)*.22,w*.5,h*.52,Math.max(w,h)*.72);
+          frost.addColorStop(0,'rgba(213,235,255,0)');
+          frost.addColorStop(.52,`rgba(213,235,255,${ice*.025})`);
+          frost.addColorStop(.83,`rgba(206,231,255,${ice*.20})`);
+          frost.addColorStop(1,`rgba(222,241,255,${ice*.58})`);
+          ctx.fillStyle=frost;ctx.fillRect(0,0,w,h);
+          if(window._antiIceOn)ws.style.opacity='.45';else ws.style.opacity='1';
+        }else ws.style.opacity='1';
+      }
+      scene.onBeforeRenderObservable.add(drawWindshieldWeather);
+    }catch(e){console.warn('[gfx5] windshield weather overlay',e);}
     let fr=0,lastKey='';
       scene.onBeforeRenderObservable.add(()=>{
       try{
         const cam=scene.activeCamera||camera,cp=cam.globalPosition||cam.position;
         const cloudPrefsNow=window._cloudLayerPrefs||{};
-        const key=sun.direction.x.toFixed(3)+sun.direction.y.toFixed(3)+(currentWeather&&currentWeather.name)+(window._gq|0)+
+          const altBucket=Math.floor(Math.max(0,plane.pos.y*3.28084)/1000);
+          const key=sun.direction.x.toFixed(3)+sun.direction.y.toFixed(3)+(currentWeather&&currentWeather.name)+(window._gq|0)+altBucket+
           (cloudPrefsNow.cover??100)+(cloudPrefsNow.mid===false?0:1)+(cloudPrefsNow.high===false?0:1);
         if(key!==lastKey||(fr%90===0)){lastKey=key;st.post=!!(scene.postProcessRenderPipelineManager.supportedPipelines[0]);recompute();}
         fr++;
         vec.uCamPos.set(cp.x,cp.y,cp.z);
         const t=(performance.now()*.001)%100000;
-        setAll(m=>{m.setVector3('uCamPos',vec.uCamPos);m.setFloat('uTime',t);});
+        st.lightning=Math.max(0,st.lightning-engine.getDeltaTime()/1000*2.7);
+        if(boltUntil&&performance.now()>boltUntil)clearBolt();
+        setAll(m=>{m.setVector3('uCamPos',vec.uCamPos);m.setFloat('uTime',t);m.setFloat('uLightning',st.lightning);});
         fogUpdate();
       }catch(e){if(!window._g5err){window._g5err=1;console.warn('[gfx5] frame',e);}}
     });
     try{recompute();fogUpdate();}catch(e){console.warn('[gfx5] init',e);}
-    window._gfx5={recompute,st,skyM,waterM};
+    window._gfx5={recompute,st,skyM,waterM,makeBolt};
     console.log('[gfx5] atmosphere online');
   })();
 
@@ -17912,6 +18174,7 @@ scene.onBeforeRenderObservable.add(()=>{
       } else if(antiIceOn||plane.onGround){
         iceLevel=Math.max(0,iceLevel-0.0001);
       }
+      window._windshieldIceLevel=iceLevel;
 
       iceHud.style.display=(iceLevel>0.02)?'block':'none';
 
