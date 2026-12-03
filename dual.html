@@ -457,7 +457,9 @@ function decodePackets(buffer){
 }
 function showLatest(){
  if(!lastPlayer)return;
- const fresh=Date.now()-lastReceived<=5000;
+ const sourceAt=Number(lastPlayer.updatedAt);
+ const lastUpdate=Number.isFinite(sourceAt)?sourceAt:lastReceived;
+ const fresh=Date.now()-lastUpdate<=5000;
  $('connection').textContent=(fresh?'● LIVE · ':'● STALE · ')+String(lastPlayer.callsign||'PILOT');
  $('connection').style.color=fresh?'#9bff89':'#ffd277';
  const stale=!fresh;
