@@ -946,7 +946,10 @@ const fbMat=new BABYLON.StandardMaterial('fbM',scene);
 fbMat.diffuseColor=new BABYLON.Color3(.3,.4,.28);fbMat.specularColor=new BABYLON.Color3(0,0,0);
 fallback.material=fbMat;fallback.position.y=-.5;
 
-const TOD={noon:{el:1.05,sun:3.6,hemi:.75,fog:[.93,.94,.95],exp:1.18},morning:{el:.45,sun:3.0,hemi:.6,fog:[.8,.78,.78],exp:1.15},
+/* VISUALS.PP-2026: 'auto' is a continuous time-of-day cycle driven by visuals.js
+   (window.VISUALS.setTime) — el/sun/hemi/fog/exp are recomputed every frame from
+   the sun elevation so the day/night transition never snaps. */
+const TOD={auto:{el:.9,sun:3.2,hemi:.6,fog:[.9,.92,.95],exp:1.18},noon:{el:1.05,sun:3.6,hemi:.75,fog:[.93,.94,.95],exp:1.18},morning:{el:.45,sun:3.0,hemi:.6,fog:[.8,.78,.78],exp:1.15},
   golden:{el:.14,sun:2.6,hemi:.45,fog:[.92,.7,.5],exp:1.2},dusk:{el:-.04,sun:.5,hemi:.25,fog:[.28,.22,.3],exp:1.2},night:{el:-.5,sun:0,hemi:.1,fog:[.02,.03,.06],exp:1.25}};
 const TOD_AMBIENT={noon:[.32,.38,.48],morning:[.28,.32,.4],golden:[.30,.23,.18],dusk:[.10,.09,.13],night:[.035,.045,.075]};
 const ISA_T0=288.15,ISA_LAPSE=.0065,ISA_R=287.05,ISA_G=9.80665,ISA_T11=216.65;
@@ -970,34 +973,61 @@ function syncNightPostFx(){
 function applyEnvironment(){
   const t=TOD[currentTOD]||TOD.noon,az=sunAzim;
   const wx=currentWeather;
-  const dir=new BABYLON.Vector3(Math.cos(t.el)*Math.sin(az),Math.sin(t.el),Math.cos(t.el)*Math.cos(az));
-  sun.direction=dir.scale(-1).normalize();
-  sun.intensity=Math.max(0,t.sun)*wx.sun;
+  /* VISUALS.PP-2026: in 'auto' mode visuals.js writes smooth values into TOD.auto */
+  const auto=currentTOD==='auto';
+  const sunK=Math.max(0,t.sun)*wx.sun;
+  sun.direction=new BABYLON.Vector3(-Math.cos(t.el)*Math.sin(az),-Math.sin(t.el),-Math.cos(t.el)*Math.cos(az)).normalize();
+  sun.intensity=sunK;
+  /* warm the sunlight near the horizon (golden hour) */
+  if(sunK>0.05){
+    const warm=BABYLON.Scalar.Clamp(t.el/0.35,0,1);          // 0 at horizon → 1 overhead
+    sun.diffuse.set(1,.78+.20*warm,.52+.46*warm);
+  }else sun.diffuse.set(.85,.88,1);
   hemi.intensity=t.hemi*wx.hemi;
-  const ambient=TOD_AMBIENT[currentTOD]||TOD_AMBIENT.noon;
+  const ambient=auto?VISUALS_AUTO_AMBIENT:(TOD_AMBIENT[currentTOD]||TOD_AMBIENT.noon);
   scene.ambientColor.set(ambient[0]*wx.hemi,ambient[1]*wx.hemi,ambient[2]*wx.hemi);
   if(skyMat){
     skyMat.inclination=Math.max(-.5,.5-t.el/Math.PI);
-    skyMat.luminance=currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)*Math.max(.45,wx.sun+.25);
+    const nightK=BABYLON.Scalar.Clamp((-.18-t.el)/.5,0,1);   // 0 day → 1 full night
+    skyMat.luminance=(1-nightK)*(auto?.9:.85)+nightK*.045;
+    if(!auto)skyMat.luminance=currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)*Math.max(.45,wx.sun+.25);
     skyMat.turbidity=currentWeather.rain>=2?28:(currentWeather.rain||currentWeather.name==='CLOUDY'?22:18);
+    /* golden-hour: stronger mie scattering glow when the sun is low */
+    const gh=BABYLON.Scalar.Clamp(1-Math.abs(t.el)/0.30,0,1)*(1-nightK);
+    skyMat.mieCoefficient=.03+.05*gh;skyMat.mieDirectionalG=.85+.1*gh;
   }
-  scene.fogDensity=wx.fogD;
+  scene.fogDensity=wx.fogD*(auto?(1+.6*BABYLON.Scalar.Clamp((.3-Math.abs(t.el))/.5,0,1)):1);
   const fogMix=Math.max(.08,Math.min(.9,wx.fogD*900));
+  /* blend base sky fog toward warm orange right around sunrise/sunset */
+  const ghour=BABYLON.Scalar.Clamp(1-Math.abs(t.el-0.02)/0.22,0,1);
+  const baseF=[t.fog[0],t.fog[1],t.fog[2]];
+  baseF[0]=baseF[0]+(1.00-baseF[0])*ghour*.55;
+  baseF[1]=baseF[1]+(.62-baseF[1])*ghour*.45;
+  baseF[2]=baseF[2]+(.34-baseF[2])*ghour*.55;
   const fogColor=new BABYLON.Color3(
-    t.fog[0]*(1-fogMix)+wx.fogC[0]*fogMix,
-    t.fog[1]*(1-fogMix)+wx.fogC[1]*fogMix,
-    t.fog[2]*(1-fogMix)+wx.fogC[2]*fogMix
+    baseF[0]*(1-fogMix)+wx.fogC[0]*fogMix,
+    baseF[1]*(1-fogMix)+wx.fogC[1]*fogMix,
+    baseF[2]*(1-fogMix)+wx.fogC[2]*fogMix
   );
   scene.fogColor=fogColor;
   scene.clearColor=new BABYLON.Color4(fogColor.r,fogColor.g,fogColor.b,1);
   scene.imageProcessingConfiguration.exposure=t.exp;
-  scene.environmentIntensity=currentTOD==='night'?.045:(currentTOD==='dusk'?.2:1);
-  nightMode=(currentTOD==='night'||currentTOD==='dusk');
-  runwayLightMeshes.forEach(light=>light.setEnabled(nightMode));
-  if(starField)starField.isVisible=currentTOD==='night';
+  const nightK2=BABYLON.Scalar.Clamp((-.18-t.el)/.5,0,1);
+  scene.environmentIntensity=auto?(1-nightK2)*.95+nightK2*.045:(currentTOD==='night'?.045:(currentTOD==='dusk'?.2:1));
+  nightMode=(t.el<0.06)||currentTOD==='night'||currentTOD==='dusk';
+  window._sunEl=t.el;
+  window._visNightK=nightK2;
+  const visFogBoost=(currentWeather&&currentWeather.fogD>=.0007)?.85:(currentWeather&&currentWeather.fogD>=.0003)?1:.9;
+  const rwyOn=nightMode||visFogBoost<.95;
+  runwayLightMeshes.forEach(light=>light.setEnabled(rwyOn));
+  if(starField)starField.isVisible=t.el<-0.08;
+  try{if(starField)starField.material.alpha=BABYLON.Scalar.Clamp((-.08-t.el)/.35,0,1);}catch(e){}
+  try{if(window._moonMesh)window._moonMesh.isVisible=t.el<0.02;}catch(e){}
+  try{if(window.VISUALS)window.VISUALS.onEnvApplied();}catch(e){}
   if(cloudMaterials.length)applyCloudTint();
   syncNightPostFx();
 }
+const VISUALS_AUTO_AMBIENT=[.25,.3,.4];
 let nightMode=false;
 
 function makeAirframeBumpTex(){
@@ -14660,7 +14690,15 @@ vec3 skyBase(vec3 d,bool disc){
   col+=uSunCol*pow(max(c,0.),3.)*.035*(.4+t1*2.)*uSunVis;
   if(disc){float s=length(cross(d,uSunDir));
     float dk=c>0.?1.-smoothstep(.0058,.0086,s):0.;
-    col+=uSunCol*dk*55.*uSunVis*smoothstep(-.03,.012,h);}
+    col+=uSunCol*dk*55.*uSunVis*smoothstep(-.03,.012,h);
+    /* VISUALS.PP-2026: wider warm halo when the sun sits on the horizon (golden hour) */
+    float lowsun=smoothstep(.20,0.,abs(uSunDir.y))*uSunVis;
+    col+=uSunCol*lowsun*(exp(-s*s*7.)*.10+exp(-s*s*.9)*.05);}
+  /* VISUALS.PP-2026: moon opposite the sun, fades in at dusk/night */
+  if(disc&&uMoonI>.02){float mc=dot(d,uMoonDir),ms=length(cross(d,uMoonDir));
+    float md=mc>0.?1.-smoothstep(.004,.0062,ms):0.;
+    vec3 moonC=mix(vec3(.72,.76,.86),vec3(1,.97,.9),md);
+    col+=moonC*md*uMoonI*2.4;col+=moonC*exp(-ms*ms*24.)*uMoonI*.05;}
   return col;}
 vec3 clouds(vec3 d,vec3 col,float lodk){
   if(d.y<=.004)return col;
