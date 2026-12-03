@@ -6127,10 +6127,10 @@ function textMark(g,t,color,size=.28,italic=false){g.fillStyle=color;g.save();g.
 function circle(g,c,x,y,r){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();}
 function stroke(g,c,width,draw){g.strokeStyle=c;g.lineWidth=width;g.lineCap='round';g.lineJoin='round';g.beginPath();draw(g);g.stroke();}
 LIVS.push(
- {n:'AMERICAN OLD',nm:'AMERICAN',f:'bold 100px Arial',tc:[.04,.14,.36],b:[.78,.8,.82],a:[.78,.05,.1],t:[.04,.14,.36],e:[.78,.05,.1],nac:[.78,.8,.82],belly:[.67,.69,.72],cheat:[.04,.14,.36],pin:[.78,.05,.1],era:'Heritage-inspired silver and red-blue stripes'},
- {n:'AIR TRANSAT',nm:'AIR TRANSAT',f:'bold 96px Arial',tc:[.02,.23,.42],b:[.98,.99,1],a:[0,.62,.7],t:[.02,.15,.32],e:[0,.62,.7],nac:[.02,.15,.32],belly:[.84,.91,.94],cheat:[0,.62,.7],pin:[.02,.15,.32],rear:1,era:'Blue and aqua scheme'},
- {n:'AIR CANADA NEW',nm:'AIR CANADA',f:'bold 96px Arial',tc:[.72,.04,.08],b:[.98,.99,1],a:[.72,.04,.08],t:[.1,.12,.15],e:[.72,.04,.08],nac:[.1,.12,.15],belly:[.79,.81,.83],cheat:[.72,.04,.08],pin:[.1,.12,.15],rear:1,era:'Modernized red, charcoal and silver concept'},
- {n:'CATHAY PACIFIC CLASSIC',nm:'CATHAY PACIFIC',f:'bold 82px Arial',tc:[.02,.28,.25],b:[.98,.98,.95],a:[0,.35,.3],t:[0,.28,.25],e:[.82,.12,.12],nac:[0,.28,.25],belly:[.84,.86,.82],cheat:[0,.35,.3],pin:[.82,.12,.12],era:'Heritage-inspired green and ivory scheme'},
+ {n:'AMERICAN OLD',nm:'AMERICAN',f:'bold 100px Arial',tc:[.04,.14,.36],b:[.78,.8,.82],a:[.78,.05,.1],t:[.04,.14,.36],e:[.78,.05,.1],nac:[.78,.8,.82],belly:[.67,.69,.72],cheat:[.04,.14,.36],pin:[.78,.05,.1],era:'1980s-inspired polished silver and red-blue stripes'},
+ {n:'AIR TRANSAT',nm:'AIR TRANSAT',f:'bold 96px Arial',tc:[.02,.23,.42],b:[.98,.99,1],a:[0,.62,.7],t:[.02,.15,.32],e:[0,.62,.7],nac:[.02,.15,.32],belly:[.84,.91,.94],cheat:[0,.62,.7],pin:[.02,.15,.32],rear:1,era:'Blue and aqua tail with a modern white fuselage'},
+ {n:'AIR CANADA NEW',nm:'AIR CANADA',f:'bold 96px Arial',tc:[.72,.04,.08],b:[.98,.99,1],a:[.72,.04,.08],t:[0,.38,.46],e:[.72,.04,.08],nac:[0,.25,.32],belly:[.79,.81,.83],cheat:[.72,.04,.08],pin:[0,.38,.46],rear:1,era:'1990s-2000s teal and red Proud Wings-inspired scheme'},
+ {n:'CATHAY PACIFIC CLASSIC',nm:'CATHAY PACIFIC',f:'bold 82px Arial',tc:[.02,.28,.25],b:[.98,.98,.95],a:[0,.35,.3],t:[0,.28,.25],e:[.82,.12,.12],nac:[0,.28,.25],belly:[.84,.86,.82],cheat:[0,.35,.3],pin:[.82,.12,.12],era:'Classic green tail and white brushwing'},
  {n:'PAN AMERICAN',nm:'PAN AMERICAN',f:'bold 92px Arial',tc:[.03,.22,.52],b:[.98,.99,1],a:[.03,.22,.52],t:[.03,.22,.52],e:[.03,.22,.52],nac:[.03,.22,.52],belly:[.84,.88,.93],cheat:[.03,.22,.52],pin:[.4,.7,.86],era:'Classic blue and white scheme'},
  {n:'TWA HERITAGE',nm:'TWA',f:'bold 120px Arial',tc:[.7,.06,.12],b:[.94,.95,.96],a:[.7,.06,.12],t:[.7,.06,.12],e:[.7,.06,.12],nac:[.94,.95,.96],belly:[.75,.77,.8],cheat:[.7,.06,.12],pin:[.94,.95,.96],era:'Heritage-inspired silver and red scheme'},
  {n:'CONTINENTAL CLASSIC',nm:'CONTINENTAL',f:'bold 84px Arial',tc:[.02,.16,.38],b:[.98,.99,1],a:[.02,.16,.38],t:[.02,.16,.38],e:[.78,.62,.25],nac:[.02,.16,.38],belly:[.83,.85,.87],cheat:[.78,.62,.25],pin:[.02,.16,.38],era:'Classic navy and gold scheme'},
@@ -6144,6 +6144,8 @@ LIVS.push(
  {n:'UNITED FRIEND SHIP',nm:'UNITED',sub:'FRIEND SHIP',f:'bold 104px Arial',tc:[.0,.18,.39],b:[.91,.91,.88],a:[.0,.2,.43],t:[.0,.2,.43],e:[.86,.42,.12],nac:[.0,.2,.43],belly:[.78,.8,.82],era:'1970s Friend Ship-inspired navy and orange'},
  {n:'UNITED TULIP CLASSIC',nm:'UNITED',sub:'AIRLINES',f:'bold 104px Arial',tc:[.0,.2,.43],b:[.98,.99,1],a:[.0,.2,.43],t:[1,1,1],e:[.0,.2,.43],nac:[.0,.2,.43],era:'1974-era tulip-inspired blue and white'},
  {n:'DELTA WIDGET',nm:'DELTA',f:'bold 108px Arial',tc:[.0,.16,.38],b:[.99,.99,.98],a:[.0,.16,.38],t:[.0,.16,.38],e:[.8,.05,.12],nac:[.0,.16,.38],belly:[.84,.86,.88],era:'1960s widget-inspired red, white and blue'},
+ {n:'DELTA OLD',nm:'DELTA',f:'bold 108px Arial',tc:[.0,.16,.38],b:[.98,.99,.99],a:[.0,.16,.38],t:[.72,.05,.13],e:[.8,.05,.12],nac:[.0,.16,.38],belly:[.8,.82,.85],era:'1997-inspired navy, red and white livery'},
+ {n:'DELTA NEW',nm:'DELTA',f:'bold 108px Arial',tc:[.0,.16,.38],b:[.99,.99,.98],a:[.0,.16,.38],t:[.0,.16,.38],e:[.8,.05,.12],nac:[.0,.16,.38],belly:[.84,.86,.88],era:'Current widget livery, introduced in 2015'},
  {n:'NORTHWEST ORIENT',nm:'NORTHWEST',sub:'ORIENT',f:'bold 92px Arial',tc:[.0,.15,.38],b:[.85,.87,.89],a:[.78,.05,.1],t:[.78,.05,.1],e:[.0,.15,.38],nac:[.78,.05,.1],belly:[.74,.76,.79],era:'1980s Northwest Orient-inspired red tail'},
  {n:'EASTERN AIR LINES',nm:'Eastern',sub:'AIR LINES',f:'italic bold 104px Georgia',tc:[.0,.24,.48],b:[.98,.99,1],a:[.0,.24,.48],t:[.0,.24,.48],e:[.0,.55,.72],nac:[.0,.24,.48],era:'1960s-inspired blue hockey-stick stripe'},
  {n:'BRANIFF ULTRA',nm:'BRANIFF',f:'bold 108px Arial',tc:[1,1,1],b:[.98,.32,.08],a:[.98,.32,.08],t:[.98,.32,.08],e:[1,1,1],nac:[.98,.32,.08],era:'1970s Ultra-inspired vivid single-color scheme'}
@@ -6157,7 +6159,7 @@ const REAL_PAINT={
  'DELTA':['ffffff','003366','003366','003366'],
  'RYANAIR':['ffffff','073590','073590','073590'],
  'WESTJET':['ffffff','003b49','003b49','ffffff'],
- 'SOUTHWEST':['304cb2','304cb2','ffffff','304cb2'],
+ 'SOUTHWEST':['ffffff','304cb2','304cb2','304cb2'],
  'BRITISH AIRWAYS':['ffffff','01295c','01295c','01295c'],
  'SWISS':['ffffff','e30613','e30613','ffffff'],
  'CATHAY PACIFIC':['f8faf8','006564','006564','f8faf8'],
@@ -6233,9 +6235,16 @@ const MARKS={
  'AMERICAN ASTROJET':g=>{poly(g,'#c8102e',[[.06,.22],[.82,.12],[.5,.48]]);poly(g,'#003b71',[[.18,.85],[.92,.76],[.5,.52]]);textMark(g,'AA','#fff',.3,true);},
  'AIR CANADA 1965':g=>{circle(g,'#fff',.5,.5,.4);poly(g,'#c8102e',[[.5,.17],[.57,.34],[.72,.27],[.67,.43],[.83,.45],[.7,.55],[.77,.69],[.59,.64],[.5,.84],[.41,.64],[.23,.69],[.3,.55],[.17,.45],[.33,.43],[.28,.27],[.43,.34]]);},
  'CATHAY PACIFIC 1970S':g=>{g.fillStyle='#fff';g.beginPath();g.moveTo(.12,.72);g.bezierCurveTo(.4,.42,.64,.34,.9,.16);g.bezierCurveTo(.75,.4,.5,.58,.32,.68);g.bezierCurveTo(.5,.65,.68,.57,.84,.48);g.bezierCurveTo(.68,.7,.4,.8,.12,.72);g.fill();},
+ 'CATHAY PACIFIC CLASSIC':g=>{g.fillStyle='#fff';g.beginPath();g.moveTo(.13,.74);g.bezierCurveTo(.35,.52,.62,.33,.9,.16);g.bezierCurveTo(.75,.42,.57,.57,.32,.7);g.bezierCurveTo(.49,.69,.68,.58,.84,.48);g.bezierCurveTo(.67,.75,.39,.82,.13,.74);g.fill();},
+ 'AIR CANADA NEW':g=>vector(g,'aircanada','#e41e2b',.18,.16,.67),
+ 'AMERICAN OLD':g=>{poly(g,'#c8102e',[[.06,.22],[.9,.12],[.5,.48]]);poly(g,'#003b71',[[.1,.85],[.92,.74],[.5,.52]]);textMark(g,'AA','#fff',.25,true);},
+ 'AMERICAN CLASSIC':g=>{poly(g,'#003b71',[[.08,.12],[.92,.2],[.52,.47]]);poly(g,'#c8102e',[[.08,.88],[.92,.78],[.52,.53]]);textMark(g,'AA','#fff',.24,true);},
+ 'AIR TRANSAT':g=>{poly(g,'#00a6b2',[[.1,.76],[.5,.12],[.9,.76],[.72,.69],[.5,.36],[.28,.69]]);circle(g,'#fff',.5,.56,.11);},
  'UNITED FRIEND SHIP':g=>{circle(g,'#fff',.5,.42,.32);g.strokeStyle='#e7a341';g.lineWidth=.035;g.beginPath();g.ellipse(.5,.42,.28,.13,0,0,Math.PI*2);g.stroke();textMark(g,'UNITED','#fff',.22);},
  'UNITED TULIP CLASSIC':g=>{poly(g,'#003b71',[[.5,.08],[.16,.45],[.44,.45],[.5,.25],[.56,.45],[.84,.45]]);poly(g,'#c8102e',[[.16,.48],[.44,.48],[.5,.9],[.56,.48],[.84,.48],[.5,.58]]);},
  'DELTA WIDGET':g=>{poly(g,'#c8102e',[[.5,.12],[.91,.82],[.5,.63]]);poly(g,'#003366',[[.5,.12],[.09,.82],[.5,.63]]);poly(g,'#fff',[[.5,.27],[.75,.72],[.5,.58]]);},
+ 'DELTA OLD':g=>{poly(g,'#003366',[[.5,.1],[.08,.82],[.48,.65]]);poly(g,'#fff',[[.5,.22],[.2,.72],[.48,.59]]);poly(g,'#c8102e',[[.5,.1],[.92,.82],[.52,.65]]);},
+ 'DELTA NEW':g=>{poly(g,'#c8102e',[[.5,.12],[.91,.82],[.5,.63]]);poly(g,'#003366',[[.5,.12],[.09,.82],[.5,.63]]);poly(g,'#fff',[[.5,.27],[.75,.72],[.5,.58]]);},
  'NORTHWEST ORIENT':g=>{circle(g,'#fff',.5,.48,.35);circle(g,'#c8102e',.5,.48,.28);poly(g,'#fff',[[.5,.18],[.57,.45],[.83,.48],[.57,.53],[.5,.8],[.43,.53],[.17,.48],[.43,.45]]);},
  'EASTERN AIR LINES':g=>{g.fillStyle='#fff';g.fillRect(.12,.36,.76,.16);textMark(g,'E','#003b71',.43,true);},
  'BRANIFF ULTRA':g=>{textMark(g,'B','#fff',.55,true);},
@@ -6244,7 +6253,7 @@ const MARKS={
   g.fillStyle='#ce1439';g.beginPath();g.moveTo(-.1,.92);g.bezierCurveTo(.36,.58,.62,.49,1.1,.16);g.lineTo(1.1,.3);g.bezierCurveTo(.55,.66,.27,.8,-.1,1.02);g.fill();
   poly(g,'#fff',[[.38,-.1],[.51,-.1],[.78,1.1],[.58,1.1]]);poly(g,'#ce1439',[[.43,-.1],[.49,-.1],[.72,1.1],[.64,1.1]]);
  },
- 'SOUTHWEST':g=>{poly(g,'#e51b24',[[0,.56],[1,.1],[1,.62],[0,1.08]]);poly(g,'#ffbf27',[[0,.86],[1,.4],[1,.61],[0,1.07]]);},
+ 'SOUTHWEST':g=>{poly(g,'#e51b24',[[0,.56],[1,.1],[1,.62],[0,1.08]]);poly(g,'#ffbf27',[[0,.86],[1,.4],[1,.61],[0,1.07]]);g.save();g.beginPath();g.moveTo(.5,.82);g.bezierCurveTo(.36,.7,.2,.57,.2,.42);g.bezierCurveTo(.2,.2,.42,.18,.5,.34);g.bezierCurveTo(.6,.15,.82,.22,.8,.43);g.bezierCurveTo(.8,.58,.64,.72,.5,.82);g.closePath();g.clip();for(const [x,c] of [[.2,'#e51b24'],[.4,'#ffbf27'],[.6,'#304cb2']]){g.fillStyle=c;g.fillRect(x,.18,.2,.7);}g.restore();},
  'CATHAY PACIFIC':g=>{g.fillStyle='#fff';g.beginPath();g.moveTo(.13,.72);g.bezierCurveTo(.43,.43,.65,.33,.88,.18);g.bezierCurveTo(.75,.42,.49,.57,.33,.67);g.bezierCurveTo(.52,.65,.66,.58,.83,.5);g.bezierCurveTo(.68,.69,.4,.8,.13,.72);g.fill();},
  'FINNAIR':g=>{poly(g,'#0b1560',[[.24,.82],[.4,.18],[.84,.18],[.8,.3],[.51,.3],[.47,.43],[.73,.43],[.69,.55],[.44,.55],[.37,.82]]);},
  'SAS':g=>textMark(g,'SAS','#fff',.42,true),
@@ -6291,11 +6300,18 @@ const BODY_ART={
  'SAS':g=>rearSweep(g,'#001e46',.27),
  'AIR NEW ZEALAND':g=>{rearSweep(g,'#111',.36);fern(g,'#fff');},
  'AMERICAN ASTROJET':g=>{sideBand(g,'#c8102e',.018,.032);sideBand(g,'#f5f5f3',.01,.052);sideBand(g,'#003b71',.018,.071);},
+ 'AMERICAN OLD':g=>{sideBand(g,'#003b71',.026,.018);sideBand(g,'#fff',.012,.045);sideBand(g,'#c8102e',.026,.067);},
+ 'AMERICAN CLASSIC':g=>{sideBand(g,'#c8102e',.02,.02);sideBand(g,'#fff',.012,.045);sideBand(g,'#003b71',.02,.067);},
  'AIR CANADA 1965':g=>{sideBand(g,'#c8102e',.032,.025);sideBand(g,'#fff',.009,.052);},
+ 'AIR CANADA NEW':g=>{rearSweep(g,'#006b75',.31);sideBand(g,'#c8102e',.014,.028);},
+ 'AIR TRANSAT':g=>{rearSweep(g,'#00385d',.28);sideBand(g,'#00a6b2',.016,.03);},
  'CATHAY PACIFIC 1970S':g=>{sideBand(g,'#006b5d',.034,.02);sideBand(g,'#fff',.01,.048);sideBand(g,'#c8102e',.009,.066);},
+ 'CATHAY PACIFIC CLASSIC':g=>{sideBand(g,'#006b5d',.034,.02);sideBand(g,'#fff',.01,.048);},
  'UNITED FRIEND SHIP':g=>{sideBand(g,'#003b71',.032,.02);sideBand(g,'#e7a341',.014,.047);sideBand(g,'#c8102e',.009,.065);},
  'UNITED TULIP CLASSIC':g=>{sideBand(g,'#003b71',.03,.025);sideBand(g,'#c8102e',.01,.055);},
  'DELTA WIDGET':g=>{sideBand(g,'#003366',.035,.02);sideBand(g,'#c8102e',.018,.05);},
+ 'DELTA OLD':g=>{sideBand(g,'#003366',.035,.02);sideBand(g,'#c8102e',.026,.055);sideBand(g,'#fff',.009,.078);},
+ 'DELTA NEW':g=>{sideBand(g,'#003366',.035,.02);sideBand(g,'#c8102e',.018,.05);},
  'NORTHWEST ORIENT':g=>{sideBand(g,'#003366',.028,.02);sideBand(g,'#c8102e',.014,.048);},
  'EASTERN AIR LINES':g=>{sideBand(g,'#003b71',.032,.02);sideBand(g,'#fff',.012,.05);sideBand(g,'#00a0d2',.012,.068);},
  'RYANAIR':g=>{g.fillStyle='#073590';g.fillRect(.52,0,.46,1);sideBand(g,'#f4c744',.012,.027);},
@@ -6317,11 +6333,18 @@ const BODY_ART={
 const TITLE_STYLE={
  'AER LINGUS':['Aer Lingus','600 100px Arial'],
  'AMERICAN ASTROJET':['AMERICAN','bold 100px Arial'],
+ 'AMERICAN OLD':['AMERICAN','bold 100px Arial'],
+ 'AMERICAN CLASSIC':['AMERICAN','bold 100px Arial'],
  'AIR CANADA 1965':['AIR CANADA','bold 96px Arial'],
+ 'AIR CANADA NEW':['AIR CANADA','bold 96px Arial'],
+ 'AIR TRANSAT':['AIR TRANSAT','bold 96px Arial'],
  'CATHAY PACIFIC 1970S':['CATHAY PACIFIC','bold 78px Arial'],
+ 'CATHAY PACIFIC CLASSIC':['CATHAY PACIFIC','bold 78px Arial'],
  'UNITED FRIEND SHIP':['UNITED','bold 104px Arial'],
  'UNITED TULIP CLASSIC':['UNITED','bold 104px Arial'],
  'DELTA WIDGET':['DELTA','bold 108px Arial'],
+ 'DELTA OLD':['DELTA','bold 108px Arial'],
+ 'DELTA NEW':['DELTA','bold 108px Arial'],
  'NORTHWEST ORIENT':['NORTHWEST','bold 92px Arial'],
  'EASTERN AIR LINES':['Eastern','italic bold 104px Georgia'],
  'BRANIFF ULTRA':['BRANIFF','bold 108px Arial'],
@@ -6349,21 +6372,24 @@ for(const L of LIVS){
   if(TITLE_STYLE[L.n])[L.nm,L.f]=TITLE_STYLE[L.n];
   if(L.n==='KLM ROYAL DUTCH AIRLINES'){L.top=rgbHex('00a1de');L.nm='KLM';L.sub='ROYAL DUTCH AIRLINES';L.f='bold 124px Arial';}
   if(['DELTA','BRITISH AIRWAYS'].includes(L.n))L.belly=rgbHex(REAL_PAINT[L.n][1]);
+  if(L.n==='SOUTHWEST')L.belly=rgbHex('304cb2');
   if(L.n==='CATHAY PACIFIC')L.belly=rgbHex('e1e5e4');
   if(L.n==='ANA')L.sub='Inspiration of JAPAN';
   if(L.n==='QATAR AIRWAYS')L.sub='القطرية';
   L.era=L.era||{'KOREAN AIR':'Classic Taegeuk (pre-2025)','JETBLUE':'Mosaic tail / white fuselage','NORWEGIAN':'Red nose / simplified tail','ALASKA':'2016-inspired / simplified portrait','HAWAIIAN':'2017-inspired / simplified Pualani'}[L.n]||'Standard scheme';
  }else{
-  // Keep fictional presets but replace generic fins with clean individual monograms.
-  L.nac=L.a;L.cheat=L.a;L.pin=L.e;
-  L.finfn=tailArt(g=>{stroke(g,'rgba(255,255,255,.28)',.012,f=>{f.arc(.5,.48,.33,0,Math.PI*2);});textMark(g,L.nm.split(' ').map(x=>x[0]).join('').slice(0,2),'#fff',.3);});
+   L.nac=L.nac||L.a;L.cheat=L.cheat||L.a;L.pin=L.pin||L.e;
+  L.finfn=tailArt(MARKS[L.n]||((g)=>{stroke(g,'rgba(255,255,255,.28)',.012,f=>{f.arc(.5,.48,.33,0,Math.PI*2);});textMark(g,L.nm.split(' ').map(x=>x[0]).join('').slice(0,2),'#fff',.3);}));
+  L.fusfn=(g,W,H)=>{g.save();g.scale(W,H);if(BODY_ART[L.n])BODY_ART[L.n](g);g.restore();};
  }
 }
 const VARIANT_STRIPES={
  'AMERICAN OLD':{cheat:rgbHex('#003366'),pin:rgbHex('#c8102e')},
  'AIR TRANSAT':{cheat:rgbHex('#00a6b2'),pin:rgbHex('#00385d')},
- 'AIR CANADA NEW':{cheat:rgbHex('#c8102e'),pin:rgbHex('#101820')},
+ 'AIR CANADA NEW':{cheat:rgbHex('#c8102e'),pin:rgbHex('#006b75')},
  'CATHAY PACIFIC CLASSIC':{cheat:rgbHex('#006b5d'),pin:rgbHex('#c8102e')},
+ 'DELTA OLD':{cheat:rgbHex('#003366'),pin:rgbHex('#c8102e')},
+ 'DELTA NEW':{cheat:rgbHex('#003366'),pin:rgbHex('#c8102e')},
  'PAN AMERICAN':{cheat:rgbHex('#003b71'),pin:rgbHex('#6fc7e8')},
  'TWA HERITAGE':{cheat:rgbHex('#c8102e'),pin:rgbHex('#f5f5f2')},
  'CONTINENTAL CLASSIC':{cheat:rgbHex('#003366'),pin:rgbHex('#c4a05a')},
@@ -6379,7 +6405,18 @@ const VARIANT_STRIPES={
  'EASTERN AIR LINES':{cheat:rgbHex('#003b71'),pin:rgbHex('#00a0d2')}
 };
 for(const L of LIVS)if(VARIANT_STRIPES[L.n])Object.assign(L,VARIANT_STRIPES[L.n]);
-LIVS.find(L=>L.n==='AIR CANADA').era='Current scheme';
+LIVS.find(L=>L.n==='AIR CANADA').era='2017-present red maple leaf and charcoal tail';
+LIVS.find(L=>L.n==='AIR CANADA NEW').era='1990s-2000s teal and red Proud Wings-inspired scheme';
+LIVS.find(L=>L.n==='AIR CANADA 1965').era='1965-era red maple leaf and cheatline';
+LIVS.find(L=>L.n==='CATHAY PACIFIC').era='Current brushwing identity';
+LIVS.find(L=>L.n==='CATHAY PACIFIC 1970S').era='1970s-inspired green and white scheme';
+LIVS.find(L=>L.n==='AMERICAN').era='Current polished-metal-inspired identity';
+LIVS.find(L=>L.n==='AMERICAN CLASSIC').era='Classic silver fuselage with red-white-blue stripes';
+LIVS.find(L=>L.n==='AMERICAN ASTROJET').era='1960s-inspired polished-silver, red and blue stripes';
+LIVS.find(L=>L.n==='DELTA').era='Current widget livery, introduced in 2015';
+LIVS.find(L=>L.n==='DELTA WIDGET').era='1960s widget-inspired red, white and blue';
+LIVS.find(L=>L.n==='JETBLUE').era='Current blue mosaic tail and white fuselage';
+LIVS.find(L=>L.n==='SOUTHWEST').era='Current white fuselage with blue belly and multicolor heart tail';
 // Preserve real outlines in fuselage logos where the shape includes the wordmark.
 const WORDMARKS={ANA:'ana',EASYJET:'easyjet',JETBLUE:'jetblue',ETIHAD:'etihadairways'};
 function paintTitle(g,L,W,H){
