@@ -6025,16 +6025,33 @@ function applyLivery(i){
     else{g2.fillStyle=css(L.tc);g2.fillText(L.nm,0,4);}g2.restore();}
   nameTex.update();namePlanes.forEach(q=>q.setEnabled(!!L.nm));
   try{if(window.liveryOthers)window.liveryOthers();}catch(e){console.error('liveryOthers',e);}
+  drawLiveryPreview(L);
 }
 const liverySel=document.getElementById('liverySel');
 LIVS.forEach((L,i)=>{const o=document.createElement('option');o.value=i;o.textContent=L.n;liverySel.appendChild(o);});
 liverySel.style.cssText='width:100%;min-height:52px;font-size:18px;font-weight:800;letter-spacing:.04em;padding:12px 14px;border:2px solid #31516e;border-radius:10px;background:#071525;color:#e9f6ff;';
-const livPreview=document.createElement('div');livPreview.id='liveryPreview';livPreview.style.cssText='height:74px;margin-top:8px;border:2px solid #2b4058;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 8px 22px rgba(0,0,0,.3);';
-livPreview.innerHTML='<div id="liverySwatch" style="position:absolute;inset:0;background:linear-gradient(115deg,#f5f7fa 0 48%,#0b3977 48% 75%,#f5f7fa 75%);"></div><div id="liveryName" style="position:absolute;left:12px;bottom:9px;padding:5px 9px;border-radius:6px;background:rgba(2,8,18,.82);color:#fff;font:800 13px system-ui;letter-spacing:.12em;">CLASSIC BLUE</div><div style="position:absolute;right:10px;top:9px;color:#fff;background:rgba(2,8,18,.7);padding:4px 7px;border-radius:5px;font:700 10px system-ui;">AIRCRAFT LIVERY PREVIEW</div>';
+const livPreview=document.createElement('div');livPreview.id='liveryPreview';livPreview.style.cssText='margin-top:8px;border:2px solid #2b4058;border-radius:10px;overflow:hidden;background:#07111e;box-shadow:0 8px 22px rgba(0,0,0,.3);';
+const liveryPreviewCanvas=document.createElement('canvas');liveryPreviewCanvas.width=900;liveryPreviewCanvas.height=104;liveryPreviewCanvas.style.cssText='display:block;width:100%;height:auto;aspect-ratio:900/104;';
+livPreview.appendChild(liveryPreviewCanvas);
 liverySel.insertAdjacentElement('afterend',livPreview);
-function updateLiveryPreview(){const L=LIVS[+liverySel.value]||LIVS[0],hex=a=>'#'+a.map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');document.getElementById('liveryName').textContent=L.n;document.getElementById('liverySwatch').style.background='linear-gradient(110deg,'+hex(L.b)+' 0 47%, '+hex(L.t)+' 47% 76%, '+hex(L.b)+' 76%), linear-gradient(90deg,'+hex(L.a)+','+hex(L.e)+')';}
-liverySel.addEventListener('change',()=>{applyLivery(+liverySel.value);updateLiveryPreview();});
-updateLiveryPreview();
+function drawLiveryPreview(L){
+  const c=liveryPreviewCanvas,g=c.getContext('2d'),W=c.width,H=c.height;
+  const rgb=a=>'rgb('+a.map(v=>Math.round(v*255)).join(',')+')';
+  g.clearRect(0,0,W,H);
+  const bg=g.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#13243a');bg.addColorStop(1,'#050b14');
+  g.fillStyle=bg;g.fillRect(0,0,W,H);
+  g.fillStyle=rgb(L.b);g.fillRect(0,0,W,14);
+  g.fillStyle=rgb(L.a);g.fillRect(0,14,W,5);
+  g.save();g.translate(W*.54,H*.57);g.scale(1.05,1);
+  g.fillStyle='#e8f0f7';g.beginPath();
+  g.moveTo(-270,0);g.lineTo(-235,-8);g.lineTo(-105,-12);g.lineTo(-36,-52);g.lineTo(-8,-52);g.lineTo(-46,-10);g.lineTo(155,-8);g.lineTo(214,-29);g.lineTo(232,-27);g.lineTo(204,-5);g.lineTo(260,0);g.lineTo(204,5);g.lineTo(232,27);g.lineTo(214,29);g.lineTo(155,8);g.lineTo(-46,10);g.lineTo(-8,52);g.lineTo(-36,52);g.lineTo(-105,12);g.lineTo(-235,8);g.closePath();g.fill();
+  g.fillStyle=rgb(L.a);g.fillRect(-230,-3,445,6);
+  g.fillStyle=rgb(L.t||L.a);g.beginPath();g.moveTo(-245,-7);g.lineTo(-270,-34);g.lineTo(-252,-34);g.lineTo(-216,-8);g.closePath();g.fill();
+  g.restore();
+  g.fillStyle='#e9f4ff';g.font='900 22px system-ui';g.textAlign='left';g.fillText(L.n,20,43);
+  g.fillStyle='#9bb2c7';g.font='11px system-ui';g.fillText('AIRCRAFT PAINT PREVIEW',20,62);
+}
+liverySel.addEventListener('change',()=>applyLivery(+liverySel.value));
 window.addEventListener('keydown',e=>{if(e.code==='KeyL'&&e.shiftKey&&overlay.classList.contains('hidden')){applyLivery(curLiv+1);liverySel.value=curLiv;showMsg('LIVERY · '+LIVS[curLiv].n,2000);}});
 applyLivery(0);
   status('terrain');
