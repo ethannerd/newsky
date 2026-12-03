@@ -9712,6 +9712,7 @@ function createRunway(code){
   const asph=mat([.14,.145,.15]),conc=mat([.55,.55,.53]),wall=mat([.82,.83,.85],null,1),glass=mat([.1,.25,.35],[.03,.08,.12],1),roofM=mat([.3,.32,.35]),hang=mat([.6,.62,.65],null,1);
   const tx=W/2+85;
   const yl=mat([.95,.8,.1],[.4,.32,0]);
+  const connectors=[-.4,-.15,.15,.4].map(f=>f*L);
   if(!CUST){
   const taxiTex=new BABYLON.DynamicTexture('taxiSurfaceT'+code,{width:512,height:512},scene,true),tc=taxiTex.getContext();
   tc.fillStyle='#35363a';tc.fillRect(0,0,512,512);
@@ -9730,13 +9731,38 @@ function createRunway(code){
     p.updateVerticesData(BABYLON.VertexBuffer.UVKind,uvs);
     p.position.set(x,.075,z);p.material=taxiMat;p.parent=root;p.isPickable=false;p.receiveShadows=true;return p;};
   taxiGround('taxiParallel'+code,24,L*.9,tx,0);
-  const connectors=[-.4,-.15,.15,.4].map(f=>f*L);
   for(const z of connectors){
     taxiGround('taxiConnector'+code,tx-W/2,24,W/2+(tx-W/2)/2,z);
-    box(.5,.14,24,W/2+30,-.03,z,yl);
+    box(.45,.025,24,W/2+26,.075,z,yl);
+    box(.45,.025,24,W/2+30,.075,z,yl);
     box(tx-W/2,.035,.5,(W/2+tx)/2,.095,z,yl);
   }
   box(.5,.14,L*.9,tx,-.03,0,yl);
+  const grassTex=window._airportGrassTex||(window._airportGrassTex=(()=>{
+    const t=new BABYLON.DynamicTexture('airportGrassT',{width:256,height:256},scene,true),c=t.getContext();
+    c.fillStyle='#596747';c.fillRect(0,0,256,256);
+    for(let i=0;i<2400;i++){
+      const shade=48+Math.random()*54,a=.08+Math.random()*.22;
+      c.fillStyle=`rgba(${shade*.76|0},${shade|0},${shade*.58|0},${a})`;
+      c.beginPath();c.ellipse(Math.random()*256,Math.random()*256,.7+Math.random()*3,.5+Math.random()*1.7,Math.random()*Math.PI,0,Math.PI*2);c.fill();
+    }
+    t.update(false);t.wrapU=t.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;t.anisotropicFilteringLevel=8;return t;
+  })());
+  const grassMat=window._airportGrassMat||(window._airportGrassMat=(()=>{
+    const m=new BABYLON.StandardMaterial('airportGrassM',scene);m.diffuseTexture=grassTex;
+    m.specularColor=BABYLON.Color3.Black();m.diffuseColor=new BABYLON.Color3(.92,.94,.84);return m;
+  })());
+  const grassPatch=(name,w,d,x,z)=>{
+    if(w<4||d<4)return;
+    const p=BABYLON.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},scene),uv=p.getVerticesData(BABYLON.VertexBuffer.UVKind);
+    for(let i=0;i<uv.length;i+=2){uv[i]*=w/42;uv[i+1]*=d/42;}
+    p.updateVerticesData(BABYLON.VertexBuffer.UVKind,uv);p.position.set(x,.025,z);p.material=grassMat;
+    p.parent=root;p.isPickable=false;p.receiveShadows=true;
+  };
+  const grassLen=L*.9,grassInner=W/2+11,grassOuter=W/2+160;
+  grassPatch('airportGrassFar'+code,149,grassLen,-(grassInner+grassOuter)/2,0);
+  const taxiInner=tx-13,grassNearW=taxiInner-grassInner;
+  grassPatch('airportGrassNear'+code,grassNearW,grassLen,(taxiInner+grassInner)/2,0);
   const edgePts=[];
   for(let z=-L*.45;z<=L*.45;z+=30)for(const side of[-1,1])edgePts.push([tx+side*12.5,.18,z]);
   for(const z of connectors)for(let x=W/2+12;x<=tx-12;x+=30)for(const side of[-1,1])edgePts.push([x,.18,z+side*12.5]);
@@ -9783,15 +9809,18 @@ function createRunway(code){
     box(.35,.08,90,g.x,0,g.z+g.side*48,ylw);
     g.n=n;
   });
-  const parkSet=['a350','a320','e190','b777','md83','crj9','b747','dc10','b727','b767'];
+  const parkSet=['a350','a320','e190','b777','md83','crj9','b747','dc10','b727','b767','saab340'];
+  const airportSeed=Array.from(String(code)).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,7);
   const veh=[];
   const doPark=()=>{
     const MR=window._modelRoots,DR=window._DRESS,FL=window._FLEET;if(!MR||!DR||!DR.a350)return false;
     gates.forEach((g,n)=>{
       if(currentLocation.start==='gate'&&n===6)return;
-      const id=parkSet[(n+((L*7)|0))%parkSet.length],src=MR[id];if(!src)return;
-      const D=DR[id],nose=D&&D.fus?D.fus[0].z:20,span=D&&D.wing?D.wing[D.wing.length-1].s:20;
-      if(span>40&&n%2)return;
+      let id=parkSet[(n+airportSeed)%parkSet.length],D=DR[id];
+      let span=D&&D.wing?D.wing[D.wing.length-1].s:20;
+      if(span>40&&n%2){id=['e190','crj9','a320'][(airportSeed+n)%3];D=DR[id];span=D&&D.wing?D.wing[D.wing.length-1].s:20;}
+      const src=MR[id];if(!src)return;
+      const nose=D&&D.fus?D.fus[0].z:20;
       const fd=FL.find(f=>f.model===id),gh=fd&&fd.physics?fd.physics.gearHeight:3;
       const node=parkJet(src,id,root);if(!node)return;
       node.position.set(g.x,gh-.15,g.z+g.side*(nose+18));node.rotation.y=g.side>0?Math.PI:0;apNodes.push(node);
@@ -9835,6 +9864,16 @@ function createRunway(code){
     plane2(70,9,tX-20.4,24,tz,0,Math.PI/2,signMat('TERMINAL 1  ·  '+code,'#0d2236','#ffffff',1024,128));
     plane2(70,9,tX+40.4,24,tz,0,-Math.PI/2,signMat('DEPARTURES  ·  ARRIVALS','#0d2236','#ffd400',1024,128));
     gates.forEach((g,n)=>plane2(7,4,g.x,.12,g.z+g.side*28,Math.PI/2,0,signMat(String(n+1),'#3b3b3b','#ffd400',128,64)));
+    connectors.forEach((z,i)=>{
+      const sign=signMat('A'+(i+1),'#ffd400','#111111',256,128);
+      for(const dz of [-27,27]){
+        const sx=tx+18,sz=z+dz;
+        box(4.8,.12,.3,sx,1.05,sz,dark);
+        for(const dx of [-1.9,1.9])box(.12,2.2,.12,sx+dx,0,sz,dark);
+        plane2(4.5,2.1,sx,2.2,sz,0,0,sign);
+        plane2(4.5,2.1,sx,2.2,sz,0,Math.PI,sign);
+      }
+    });
     scene.meshes.forEach(m=>{if(m.name==='apb'&&m.material&&m.material.name.indexOf('apGlass')===0)litMats.push(m.material);});
     {const gx=tX+175,gz=tz-20,gm=mat([.62,.62,.6]);
      const fl=tex(256,256,(c,W2,H2)=>{c.fillStyle='#8c8d8a';c.fillRect(0,0,W2,H2);for(let k=0;k<4;k++){c.fillStyle='#1b2733';c.fillRect(0,k*64+10,W2,40);c.fillStyle='rgba(255,230,160,.9)';c.fillRect(0,k*64+44,W2,3);}});
@@ -12474,7 +12513,9 @@ const FLEET = [
   { id:'b727', name:'Boeing 727-200', tag:'Classic trijet · steam gauges', pax:149, fare:49, cruise:460, cost:450000, model:'b727', camScale:1.0,
     physics:{mass:78000, wingArea:157, thrust:200000, CLmax:1.8, gearHeight:2.5}, fixedGear:false, hasCockpit:true },
   { id:'b767', name:'Boeing 767-300ER', tag:'Widebody twin', pax:269, fare:58, cruise:488, cost:480000, model:'b767', camScale:1.25,
-    physics:{mass:186000, wingArea:283, thrust:560000, CLmax:1.85, gearHeight:3.3}, fixedGear:false, hasCockpit:true }
+    physics:{mass:186000, wingArea:283, thrust:560000, CLmax:1.85, gearHeight:3.3}, fixedGear:false, hasCockpit:true },
+  { id:'saab340', name:'Saab 340B', tag:'Regional turboprop', pax:33, fare:92, cruise:285, cost:520000, model:'saab340', camScale:0.68,
+    physics:{mass:13155, wingArea:42.4, thrust:46000, CLmax:1.85, gearHeight:1.55}, fixedGear:false, hasCockpit:true }
 ];
   /* ===== EXTRA AIRCRAFT (data-driven jets: BAe 146, Avro RJ, 707, 717, 757, A319/321/330/340/300/310/220, MD-11, F100, CRJ-200, E175, Tu-154, Il-62, VC10, SSJ100, C919, BAC 1-11, Caravelle, 747-8, 737 MAX, 787-10, A350-1000, Tu-134 and business jets) ===== */
 const NJ_K=.88;
@@ -13128,6 +13169,16 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
       finColor:[.05,.55,.7],engines:[{x:6.5,y:1.5,zF:4,zR:-2.5,r:.6,prop:{n:4,len:1.9,w:.2,z:4.2}},{x:-6.5,y:1.5,zF:4,zR:-2.5,r:.6,prop:{n:4,len:1.9,w:.2,z:4.2}}],
       panes:{z:11.6,k:.8},lip:[.95,.75,.1]
     };
+    DRESS.saab340={
+      fus:F([{z:10.1,r:.08},{z:9.1,r:.55},{z:7.3,r:1.05},{z:4.5,r:1.32},{z:0,r:1.38},{z:-4.8,r:1.32},{z:-7.8,r:1.08,yo:.18},{z:-9.7,r:.55,yo:.42},{z:-10.3,r:.08,yo:.55}]),
+      wing:[{s:1.5,y:.25,zLE:2,c:3.7},{s:6.8,y:.4,zLE:1,c:2.9},{s:10.7,y:.72,zLE:-.2,c:1.55}],fin:{top:4.8,zLE:-9.8,c:1.1},
+      windows:{z0:7.2,z1:-7.5,step:.83,y:.35,w:.19,h:.23},
+      stripes:[[-.36,-.09,[.06,.29,.55]],[-.06,.02,[.9,.78,.12]]],stripeZ:[8,-8.2],
+      finColor:[.06,.29,.55],engines:[
+        {x:6.5,y:-.45,zF:3.5,zR:-2.3,r:.72,pylon:true,prop:{n:4,len:1.65,w:.18,z:4.3}},
+        {x:-6.5,y:-.45,zF:3.5,zR:-2.3,r:.72,pylon:true,prop:{n:4,len:1.65,w:.18,z:4.3}}
+      ],lip:[.92,.94,.96]
+    };
     DRESS.e190={
       fus:F([{z:18,r:.1},{z:16.5,r:.8},{z:14,r:1.1},{z:5,r:1.2},{z:-5,r:1.2},{z:-12,r:.9,yo:.3},{z:-16,r:.3,yo:.8},{z:-17.5,r:.1,yo:1}]),
       wing:[{s:1.5,y:-.5,zLE:2,c:4.5},{s:7,y:-.2,zLE:1,c:3.5},{s:14,y:.2,zLE:-1,c:1.5}],fin:{top:6.0,zLE:-16.5,c:1.5},
@@ -13665,11 +13716,11 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     }catch(e){g.metadata={gearGroup:gear,fixed:true};}
     return g;}
 
-  const CK_EYE={cessna:[-.4,.5,.4],cirrus:[-.4,.5,.4],atr:[-.6,.8,10.9],e190:[-.6,.7,14.8],dc9:[-.6,.7,14.2],dc10:[-.7,1.2,20.2],'787':[-.75,1.35,27.6],a350:[-.7,1.3,23],dc3:[-.55,.55,7.5],dc8:[-.65,.9,24.4],f18:[0,.6,5.2],b747:[-.7,3.1,27.4],l1011:[-.7,1.2,21.5],a380:[-.8,1.8,33.5],wonderful:[0,1.0,2.5],md83:[-.6,.7,19.1],crj9:[-.5,.55,15.8],dhc8:[-.6,.7,13.9],a320:[-.6,.85,12.4],b777:[-.7,1.3,26.1],concorde:[-.45,.45,17.9],b727:[-.6,.75,16.6],b767:[-.7,1.2,21.7]};
-  const CK_K={cessna:.8,cirrus:.8,atr:1.0,e190:1.0,dc9:1.0,dc10:1.4,'787':1.35,a350:1.4,dc3:.9,dc8:1.1,f18:.7,b747:1.5,md83:1.0,crj9:.9,dhc8:1.0,a320:1.0,b777:1.4,concorde:.8,b727:1.0,b767:1.35};
+  const CK_EYE={cessna:[-.4,.5,.4],cirrus:[-.4,.5,.4],atr:[-.6,.8,10.9],saab340:[-.55,.62,8.7],e190:[-.6,.7,14.8],dc9:[-.6,.7,14.2],dc10:[-.7,1.2,20.2],'787':[-.75,1.35,27.6],a350:[-.7,1.3,23],dc3:[-.55,.55,7.5],dc8:[-.65,.9,24.4],f18:[0,.6,5.2],b747:[-.7,3.1,27.4],l1011:[-.7,1.2,21.5],a380:[-.8,1.8,33.5],wonderful:[0,1.0,2.5],md83:[-.6,.7,19.1],crj9:[-.5,.55,15.8],dhc8:[-.6,.7,13.9],a320:[-.6,.85,12.4],b777:[-.7,1.3,26.1],concorde:[-.45,.45,17.9],b727:[-.6,.75,16.6],b767:[-.7,1.2,21.7]};
+  const CK_K={cessna:.8,cirrus:.8,atr:1.0,saab340:1.0,e190:1.0,dc9:1.0,dc10:1.4,'787':1.35,a350:1.4,dc3:.9,dc8:1.1,f18:.7,b747:1.5,md83:1.0,crj9:.9,dhc8:1.0,a320:1.0,b777:1.4,concorde:.8,b727:1.0,b767:1.35};
   const ckFrames={};
-  const USE_INT=new Set(['atr','e190','dc9','dc10','787','a350','dc3','dc8','f18','b747','l1011','a380','md83','crj9','dhc8','a320','b777','concorde','b727','b767']);
-  const INT_S={atr:1,e190:1,dc9:1,dc10:1.2,'787':1.25,a350:1.2,dc3:.85,dc8:1.0,f18:.8,b747:1.2,l1011:1.2,a380:1.4,md83:1,crj9:.9,dhc8:1,a320:1,b777:1.2,concorde:.8,b727:1.0,b767:1.3};
+  const USE_INT=new Set(['atr','saab340','e190','dc9','dc10','787','a350','dc3','dc8','f18','b747','l1011','a380','md83','crj9','dhc8','a320','b777','concorde','b727','b767']);
+  const INT_S={atr:1,saab340:1,e190:1,dc9:1,dc10:1.2,'787':1.25,a350:1.2,dc3:.85,dc8:1.0,f18:.8,b747:1.2,l1011:1.2,a380:1.4,md83:1,crj9:.9,dhc8:1,a320:1,b777:1.2,concorde:.8,b727:1.0,b767:1.3};
   NJ.forEach(p=>{CK_EYE[p.id]=p.eye;CK_K[p.id]=p.ck;USE_INT.add(p.id);INT_S[p.id]=p.isc;});
   const CK_HIDE=/_fus|_cowl|_roof|_pil|_ws|_sw[LR]|_rearWin|_panes|_strut|_wheel|_ng[SWP]|_mg[SWP]|_pant|_hub|_door|_axle|_belFair|_ant|_satcom|_grill|_flapFair|_beacon|_pitot|_spine|_visor|_finFillet|_abCone|_canFrame|_hudGlass|_rearFair|_radBand|_engIn|_engNoz|_engThroat|_engCore|_cowlLip|_propSp|_propBl|_finBand|_intake|_tailBumper|c172_prop|c172_spin|c172_wtip|c172_int|c172_carb|c172_exh|cirrus_prop|cirrus_spin|cirrus_mgF|cirrus_int/;
   let _cessYoke=null,_cessTick=0;
@@ -14271,7 +14322,14 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     if(M.body&&M.body.clearCoat){M.body.clearCoat.isEnabled=true;M.body.clearCoat.intensity=.85;M.body.clearCoat.roughness=.06;}
     if(M.fus&&M.fus.clearCoat){M.fus.clearCoat.isEnabled=true;M.fus.clearCoat.intensity=.85;M.fus.clearCoat.roughness=.06;}}catch(e){console.warn('paint',e);}
 
-  const _BUILDERS={cessna:buildCessnaModel,cirrus:buildCirrusModel,atr:buildATRModel,e190:buildE190Model,dc9:buildDC9Model,dc10:buildDC10Model,'787':buildB787Model,a350:buildA350Model,dc3:buildDC3Model,dc8:buildDC8Model,f18:buildF18Model,b747:buildB747Model,l1011:buildL1011Model,md83:buildMD83Model,a320:buildA320Model,b777:buildB777Model,concorde:buildConcordeModel,crj9:buildCRJ9Model,dhc8:buildDHC8Model,a380:buildA380Model,b727:buildB727Model,b767:buildB767Model};
+  const _BUILDERS={cessna:buildCessnaModel,cirrus:buildCirrusModel,atr:buildATRModel,saab340:()=>buildJet('saab340',{
+    fus:DRESS.saab340.fus,
+    wing:[{s:1.5,c:3.7,t:.15,zLE:2.0,y:.25},{s:6.8,c:2.9,t:.13,zLE:1.0,y:.4},{s:10.7,c:1.55,t:.1,zLE:-.2,y:.72}],
+    fin:[{s:.5,c:2.8,t:.14,zLE:-7.5},{s:3.6,c:2.2,t:.12,zLE:-9.0},{s:4.8,c:1.1,t:.09,zLE:-10.0}],
+    htail:[{s:.3,c:2.8,t:.12,zLE:-8.0,y:2.7},{s:4.5,c:1.7,t:.09,zLE:-9.5,y:3.0}],
+    engines:[{x:6.5,y:-.45,z:.6,r:.72,len:4.8},{x:-6.5,y:-.45,z:.6,r:.72,len:4.8}],
+    ws:[1.1,.8,.7,8.9],gear:[[0,9.2],[-2.2,-2.5],[2.2,-2.5]],gh:1.55
+  }),e190:buildE190Model,dc9:buildDC9Model,dc10:buildDC10Model,'787':buildB787Model,a350:buildA350Model,dc3:buildDC3Model,dc8:buildDC8Model,f18:buildF18Model,b747:buildB747Model,l1011:buildL1011Model,md83:buildMD83Model,a320:buildA320Model,b777:buildB777Model,concorde:buildConcordeModel,crj9:buildCRJ9Model,dhc8:buildDHC8Model,a380:buildA380Model,b727:buildB727Model,b767:buildB767Model};
   const _NJ_BUILDERS={};
   NJ.forEach(p=>{DRESS[p.id]=p.d;_NJ_BUILDERS[p.id]=()=>{const g=buildJet(p.id,p.b);dressModel(p.id,g);g.setEnabled(false);return g;};});
   window._ensureModel=function(id){
@@ -14319,7 +14377,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
     M.otherStrE.albedoColor=c3(L.e||L.a||L.t);
     const hasRealPaint=!!REAL_PAINT[L.n];
     // Only apply airline fleet liveries to commercial airliners; preserve bespoke GA, classic & fighter paintwork
-    ['787','atr','e190','dc9','dc10','a350','dc8','b747','l1011','a380','md83','crj9','dhc8','a320','b777','concorde','b727','b767',...NJ_IDS].forEach(id=>{
+    ['787','atr','saab340','e190','dc9','dc10','a350','dc8','b747','l1011','a380','md83','crj9','dhc8','a320','b777','concorde','b727','b767',...NJ_IDS].forEach(id=>{
       const g=modelRoots[id];if(!g)return;
       const D=DRESS[id],engineNacs=new Set((D&&D.engines||[]).map((_,i)=>id+'_eng'+i));
       g.getChildMeshes().forEach(m=>{const n=m.name;
@@ -16855,12 +16913,13 @@ const SKY_PREFS=(function(){
   window.SKY_PREFS=P;return P;
 })();
 
-/* ===== Real 3D aircraft models (glTF) =====
-   Replace the code-built airframe of selected types with real models (FlightGear/Flightradar24 aircraft,
-   GPLv2, see assets/models/README.md). The code-built gear (animated) and lights stay; everything else of
+/* ===== Real 3D aircraft models (glTF / OBJ) =====
+   Replace the code-built airframe of selected types with detailed aircraft models
+   (sources and licensing are documented in assets/models/README.md). The code-built gear (animated) and lights stay; everything else of
    the code-built airframe is hidden once the model is in. If loading fails, the code-built plane remains. */
 (function(){
   const REAL={'737':'assets/models/b738.glb',b777:'assets/models/b773.glb',b747:'assets/models/b744.glb',dc10:'assets/models/dc10.glb',
+    saab340:'assets/models/saab340.obj',
     a380:'assets/models/a380.glb',dc9:'assets/models/b717.glb',md83:'assets/models/b717.glb',b717:'assets/models/b717.glb',cessna:'assets/models/c172.glb',
     // Flightradar24 / FlightGear airliners (GPLv2); close relatives stand in where there is no exact model
     a319:'assets/models/a319.glb',a320:'assets/models/a320.glb',a321:'assets/models/a321.glb',a330:'assets/models/a333.glb',a340:'assets/models/a346.glb',
@@ -16870,9 +16929,10 @@ const SKY_PREFS=(function(){
     citx:'assets/models/citation.glb',
     cirrus:'assets/models/sr22.glb'};
   // Flightradar24 files face -z (turn them around); files from tools/ac2glb.py already face the sim's +z
+  // The OBJ loader flips right-handed source coordinates, so the Saab joins models facing -z here.
   const NOSE_FWD={dc10:true,dc9:true,md83:true,b717:true,cessna:true,cirrus:true};
   // DC-9 family shares the 717 airframe: stretch only the length to each type's fuselage, keep the cross-section
-  const STRETCH={dc9:true,md83:true,b717:true,atr:true,crj2:true,e175:true,b78x:true,rj100:true,citx:true,b38m:true};
+  const STRETCH={dc9:true,md83:true,b717:true,atr:true,saab340:true,crj2:true,e175:true,b78x:true,rj100:true,citx:true,b38m:true};
   // models that bring their own (fixed) landing gear: hide the code-built gear as well
   const OWN_GEAR={cessna:true,cirrus:true};
   // models whose parts are merged by material (no separate fuselage mesh): fit the whole airframe's bounding box
@@ -16880,12 +16940,12 @@ const SKY_PREFS=(function(){
   // light aircraft whose real model is also the cockpit: pilot eye in the model's own (sim-axis) space
   const CABIN_EYE={cessna:[-.21,.235,-.36],cirrus:[-.27,.45,1.0]};
   const state={};let loaderP=null;
-  const loadLoaders=()=>loaderP||(loaderP=new Promise((res,rej)=>{
-    if(BABYLON.SceneLoader&&BABYLON.SceneLoader.IsPluginForExtensionAvailable&&BABYLON.SceneLoader.IsPluginForExtensionAvailable('.glb')){res();return;}
+  const loadLoaders=ext=>loaderP||(loaderP=new Promise((res,rej)=>{
+    if(BABYLON.SceneLoader&&BABYLON.SceneLoader.IsPluginForExtensionAvailable&&BABYLON.SceneLoader.IsPluginForExtensionAvailable(ext)){res();return;}
     const v=(BABYLON.Engine&&BABYLON.Engine.Version)||'7.31.0';
     const urls=['https://cdn.jsdelivr.net/npm/babylonjs-loaders@'+v+'/babylonjs.loaders.min.js','https://unpkg.com/babylonjs-loaders@'+v+'/babylonjs.loaders.min.js'];
-    const tryN=i=>{if(i>=urls.length){rej(new Error('glTF loader unavailable'));return;}
-      const sc=document.createElement('script');sc.src=urls[i];sc.onload=()=>res();sc.onerror=()=>tryN(i+1);document.head.appendChild(sc);};
+    const tryN=i=>{if(i>=urls.length){rej(new Error('3D model loader unavailable'));return;}
+      const sc=document.createElement('script');sc.src=urls[i];sc.onload=()=>BABYLON.SceneLoader.IsPluginForExtensionAvailable(ext)?res():tryN(i+1);sc.onerror=()=>tryN(i+1);document.head.appendChild(sc);};
     tryN(0);}));
   const rootFor=id=>id==='737'?exteriorRoot:(window._ensureModel?window._ensureModel(id):null);
   // the longest-in-z mesh is the fuselage; use it to align the real model to the code-built one
@@ -16894,7 +16954,8 @@ const SKY_PREFS=(function(){
   async function load(id){
     const st=state[id]={loading:true};
     try{
-      await loadLoaders();
+      const ext=REAL[id].slice(REAL[id].lastIndexOf('.')).toLowerCase();
+      await loadLoaders(ext);
       const root=rootFor(id);if(!root)throw new Error('no root for '+id);
       const res=await BABYLON.SceneLoader.ImportMeshAsync('',REAL[id].replace(/[^/]+$/,''),REAL[id].split('/').pop(),scene);
       try{ckAnimSetup(res.meshes);}catch(e){console.warn('cabin anim',e);}
@@ -16923,11 +16984,28 @@ const SKY_PREFS=(function(){
         pc=pb.centerWorld;gc=gb.centerWorld;
       }
       const holder=new BABYLON.TransformNode('realAC_'+id,scene);
-      glbRoot.parent=holder;
+      if(ext==='.obj')res.meshes.forEach(m=>{if(!m.parent)m.parent=holder;});
+      else glbRoot.parent=holder;
       if(NOSE_FWD[id]){holder.scaling.set(kx,kx,k);holder.position.set(pc.x-gc.x*kx,pc.y-gc.y*kx,pc.z-gc.z*k);}
       else{holder.rotation.y=Math.PI;                  // model nose points to -z; the sim's nose is +z
         holder.scaling.set(kx,kx,k);holder.position.set(pc.x+gc.x*kx,pc.y-gc.y*kx,pc.z+gc.z*k);}
       holder.parent=root;
+      if(id==='saab340'){
+        const props=res.meshes.filter(m=>/propeller_(left|right)/i.test(m.name));
+        props.forEach(m=>{
+          const left=/left/i.test(m.name);
+          m.setPivotPoint(new BABYLON.Vector3(left?-6.5:6.5,1.9,-4.3),BABYLON.Space.LOCAL);
+        });
+        if(props.length){
+          let spin;
+          spin=scene.onBeforeRenderObservable.add(()=>{
+            if(holder.isDisposed()){scene.onBeforeRenderObservable.remove(spin);return;}
+            if(ENG.L.state!=='RUNNING')return;
+            const dt=Math.min(.1,scene.getEngine().getDeltaTime()/1000),rate=(25+plane.throttle*70)*dt;
+            props.forEach(m=>{m.rotation.z+=(/left/i.test(m.name)?-1:1)*rate;});
+          });
+        }
+      }
       // restore root transform
       root.parent=saved.par;root.position.copyFrom(saved.p);root.rotation.copyFrom(saved.r);if(saved.q)root.rotationQuaternion=saved.q;root.scaling.copyFrom(saved.s);
       if(!OWN_GEAR[id])for(const m of res.meshes){const n=m.name||'';
@@ -16935,6 +17013,7 @@ const SKY_PREFS=(function(){
       // material polish: the converted models come in fully matte
       const seen=new Set();
       for(const m of res.meshes){m.isPickable=!!(m.metadata&&m.metadata.hot);m.receiveShadows=true;const mt=m.material;if(!mt||seen.has(mt))continue;seen.add(mt);
+        if(id==='saab340'&&mt instanceof BABYLON.StandardMaterial&&/glass/i.test(mt.name)){mt.backFaceCulling=false;mt.specularPower=110;}
         if(mt instanceof BABYLON.PBRMaterial){const glass=mt.alpha<1||/glass|transparent|window/i.test(mt.name);
           mt.roughness=glass?.05:.36;mt.metallic=glass?0:.06;mt.environmentIntensity=.9;
           if(!glass){mt.clearCoat.isEnabled=true;mt.clearCoat.intensity=.55;mt.clearCoat.roughness=.12;}}}
@@ -19290,7 +19369,7 @@ scene.onBeforeRenderObservable.add(()=>{
   }
 
   window._attachFleetExhaustGlow=function(id,g){
-    if(!g||g._exGlowAttached||g._props||id==='cessna'||id==='cirrus'||id==='dc3'||id==='wonderful'||id==='atr'||id==='dhc8')return;
+    if(!g||g._exGlowAttached||g._props||id==='cessna'||id==='cirrus'||id==='dc3'||id==='wonderful'||id==='atr'||id==='dhc8'||id==='saab340')return;
     g._exGlowAttached=true;
     const D=window._DRESS&&window._DRESS[id];
     const kids=g.getChildMeshes(false);

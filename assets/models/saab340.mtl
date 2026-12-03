@@ -1,0 +1,25 @@
+# Materials for the original SkyDeck Saab 340B OBJ.
+newmtl paint
+Ka 0.72 0.73 0.75
+Kd 0.88 0.90 0.93
+Ks 0.38 0.40 0.43
+Ns 48
+
+newmtl white
+Ka 0.72 0.73 0.75
+Kd 0.86 0.88 0.91
+Ks 0.32 0.34 0.36
+Ns 40
+
+newmtl glass
+Ka 0.02 0.04 0.06
+Kd 0.025 0.09 0.14
+Ks 0.82 0.90 0.96
+Ns 120
+d 0.92
+
+newmtl propeller
+Ka 0.08 0.09 0.10
+Kd 0.12 0.13 0.15
+Ks 0.34 0.36 0.38
+Ns 48
