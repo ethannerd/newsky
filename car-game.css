@@ -1,0 +1,59 @@
+body:has(#apxGame){overflow:hidden;background:#05070d}
+#renderCanvas,#errorBanner,#bootBadge,#camBadge,#wxFlash,#smokeHaze,#hudBar,#dualFlightDeckModal,
+#radioPanel,#radioLiveBanner,#masterWarn,#flightSidebar,#shopPanel,#mpLabels,#fpHudPill,
+#atcLiveBanner,#hud,#faultTriggers,#overlay,#emPage,#emHud,#emDebrief,#homeStars{display:none!important}
+
+#apxGame{position:fixed;inset:0;z-index:20000;overflow:hidden;background:#070911;font-family:Inter,Segoe UI,system-ui,sans-serif;color:#f8fbff}
+#apxCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.apx-panel{position:absolute;z-index:5}
+#apxMenu{inset:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:clamp(24px,7vw,92px);background:linear-gradient(90deg,rgba(4,7,14,.97) 0%,rgba(4,7,14,.82) 44%,rgba(4,7,14,.12) 72%,transparent 100%)}
+#apxMenu.hidden{display:none}
+.apx-brand{margin-bottom:22px}
+.apx-kicker{font-size:11px;font-weight:900;letter-spacing:.32em;color:#63e6ff}
+.apx-brand h1{margin:8px 0 4px;font-size:clamp(54px,8vw,108px);line-height:.82;letter-spacing:-.08em;font-style:italic;text-transform:uppercase;text-shadow:0 12px 45px rgba(0,0,0,.7)}
+.apx-brand h1 span{display:block;color:#ffdd28;-webkit-text-stroke:1px #fff;margin-left:.48em}
+.apx-brand p{margin:18px 0 0;font-size:16px;letter-spacing:.12em;text-transform:uppercase;color:#b6c2d3}
+.apx-car-card{display:flex;align-items:center;gap:16px;width:min(430px,86vw);padding:14px;border:1px solid rgba(99,230,255,.24);border-radius:16px;background:rgba(10,16,30,.78);backdrop-filter:blur(14px);box-shadow:0 18px 50px rgba(0,0,0,.35)}
+.apx-car-preview{position:relative;width:118px;height:78px;overflow:hidden;border-radius:10px;background:linear-gradient(145deg,#18284a,#070a12)}
+.apx-preview-glow{position:absolute;width:100px;height:18px;left:9px;bottom:12px;border-radius:50%;background:#ff334e;filter:blur(12px);opacity:.7}
+.apx-preview-car{position:absolute;width:92px;height:38px;left:13px;bottom:17px;border-radius:18px 28px 8px 8px;background:linear-gradient(135deg,#ff4057,#a40a20);transform:skewX(-8deg);box-shadow:0 8px 16px #000}
+.apx-preview-car:before{content:"";position:absolute;width:43px;height:22px;left:26px;top:-12px;border-radius:14px 18px 3px 3px;background:#101827;border:3px solid #ff4057}
+.apx-preview-car i,.apx-preview-car b{position:absolute;bottom:-5px;width:17px;height:17px;border-radius:50%;background:#05070b;border:3px solid #5b6472}
+.apx-preview-car i{left:13px}.apx-preview-car b{right:11px}
+.apx-car-card h2{margin:5px 0 9px;font-size:22px;text-transform:uppercase}
+.apx-specs{display:flex;gap:10px;font-size:9px;letter-spacing:.08em;color:#8ea1ba}
+.apx-specs b{color:#63e6ff;margin-left:3px}
+#apxStart,#apxRestart{margin-top:18px;width:min(430px,86vw);height:58px;border:0;border-radius:10px;background:#ffdd28;color:#11131a;font-size:15px;font-weight:950;letter-spacing:.16em;cursor:pointer;box-shadow:0 8px 0 #9b7b00,0 18px 40px rgba(255,221,40,.18);transition:.12s}
+#apxStart i{float:right;margin-right:14px;font-size:9px;font-style:normal;line-height:58px;opacity:.55}
+#apxStart:hover,#apxRestart:hover{transform:translateY(-2px);filter:brightness(1.05)}
+#apxHud{position:absolute;z-index:4;left:0;right:0;top:0;height:100px;display:flex;justify-content:center;align-items:flex-start;gap:clamp(30px,10vw,140px);padding-top:18px;pointer-events:none;text-shadow:0 2px 12px #000;transition:opacity .25s}
+.apx-stat span,.apx-speed span{display:block;font-size:9px;font-weight:900;letter-spacing:.22em;color:#9fb1c7}
+.apx-stat strong{display:block;font-size:34px;font-style:italic}.apx-stat strong small{font-size:14px;color:#96a7bb}
+.apx-right{text-align:right}.apx-speed{text-align:center}.apx-speed strong{display:block;font-size:44px;line-height:.9;font-style:italic}.apx-speed span{margin-top:7px;color:#ffdd28}
+#apxProgress{position:absolute;z-index:4;left:50%;bottom:28px;width:min(420px,55vw);height:5px;transform:translateX(-50%);border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden}
+#apxProgress i{display:block;width:0;height:100%;background:#ffdd28;box-shadow:0 0 12px #ffdd28}
+#apxNitro{position:absolute;z-index:4;left:28px;bottom:28px;width:190px}
+#apxNitro span{display:block;margin-bottom:6px;font-size:9px;font-weight:900;letter-spacing:.25em;color:#63e6ff}
+#apxNitro>i{display:block;height:7px;border:1px solid rgba(99,230,255,.45);border-radius:99px;padding:2px}
+#apxNitro b{display:block;width:100%;height:100%;border-radius:99px;background:#63e6ff;box-shadow:0 0 12px #63e6ff}
+#apxCountdown{position:absolute;z-index:6;inset:0;display:grid;place-items:center;font-size:clamp(90px,18vw,190px);font-style:italic;font-weight:1000;letter-spacing:-.08em;text-shadow:0 12px 40px #000;pointer-events:none}
+#apxResult{inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:rgba(4,7,14,.82);backdrop-filter:blur(12px)}
+#apxResult[hidden]{display:none}
+#apxResult h1{margin:12px 0 4px;font-size:clamp(58px,10vw,120px);font-style:italic;letter-spacing:-.07em}
+#apxResult p{margin:0;color:#b9c5d5;letter-spacing:.08em;text-transform:uppercase}
+#apxResult button{width:min(330px,80vw)}
+#apxPause{position:absolute;z-index:8;inset:0;place-items:center;background:rgba(3,6,12,.6);font-size:70px;font-style:italic;font-weight:1000;letter-spacing:.08em;backdrop-filter:blur(5px)}
+#apxPause:not([hidden]){display:grid}
+#apxControls{display:none}
+
+@media (max-width:700px){
+  #apxMenu{justify-content:flex-end;padding:22px 16px 34px;background:linear-gradient(0deg,rgba(4,7,14,.98) 0%,rgba(4,7,14,.72) 58%,transparent 100%)}
+  .apx-brand h1{font-size:58px}.apx-brand p{font-size:11px}.apx-brand{margin-bottom:12px}
+  .apx-car-card{width:calc(100vw - 32px)}.apx-car-preview{width:98px}
+  #apxStart{width:calc(100vw - 32px)}
+  #apxHud{height:78px;gap:45px;padding-top:12px}.apx-speed strong{font-size:35px}.apx-stat strong{font-size:27px}
+  #apxNitro{left:14px;bottom:72px;width:128px}#apxProgress{bottom:52px;width:48vw}
+  #apxControls{display:flex;position:absolute;z-index:7;left:0;right:0;bottom:12px;justify-content:space-between;padding:0 14px;pointer-events:none}
+  #apxControls button{width:58px;height:58px;border:1px solid rgba(255,255,255,.18);border-radius:50%;background:rgba(10,16,30,.72);color:#fff;font-size:18px;font-weight:900;pointer-events:auto;backdrop-filter:blur(8px)}
+  #apxControls button[data-control=nitro]{width:64px;border-color:#63e6ff;color:#63e6ff;font-size:12px}
+}

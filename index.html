@@ -17,7 +17,8 @@
 
 <!-- Microsoft Windows Tile (Optional, makes it look good when pinned to Start) -->
 <meta name="msapplication-TileImage" content="144.png">
-<title>SkyDeck 737 Pro | Online 3D Flight Simulator</title>
+<title>Neon Apex | Arcade Racing</title>
+<link rel="stylesheet" href="car-game.css">
 <meta name="description" content="Fly a browser-based 3D flight simulator with interactive cockpits, worldwide airports, live weather, global terrain, multiplayer, and ATC.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://milottc.github.io/skydeck/">
@@ -2823,10 +2824,7 @@ body.pfd-hidden #compass {
   </div>
 </div>
 
-<!-- THE 3 SCRIPT SRCS -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/7.31.0/babylon.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/7.31.0/babylonjs.materials.min.js"></script>
-<script src="game.js"></script>
+<!-- Arcade racing build -->
 <script>
 /* Keep Babylon's optional orbit/pan gestures available on cameras that use its pointer inputs. */
 (function(){
@@ -3078,5 +3076,49 @@ document.addEventListener('DOMContentLoaded',()=>{try{
   setInterval(()=>{if(!ov.classList.contains('hidden')&&window._fleetList){const c=window._fleetList().find(f=>f.cur);if(c&&nm.textContent!==c.name)fill();}},1500);
 }catch(e){console.warn('home organiser',e);}});
 </script>
+
+<div id="apxGame" aria-label="Neon Apex arcade racing game">
+  <canvas id="apxCanvas"></canvas>
+  <div id="apxMenu" class="apx-panel">
+    <div class="apx-brand">
+      <div class="apx-kicker">MIDNIGHT CIRCUIT</div>
+      <h1>NEON <span>APEX</span></h1>
+      <p>Outrun the pack. Own the night.</p>
+    </div>
+    <div class="apx-car-card">
+      <div class="apx-car-preview">
+        <div class="apx-preview-glow"></div>
+        <div class="apx-preview-car"><i></i><b></b></div>
+      </div>
+      <div>
+        <div class="apx-kicker">SELECTED MACHINE</div>
+        <h2>Vortex RS</h2>
+        <div class="apx-specs"><span>TOP SPEED <b>9</b></span><span>HANDLING <b>8</b></span><span>NITRO <b>7</b></span></div>
+      </div>
+    </div>
+    <button id="apxStart" type="button">START RUN <i>ENTER</i></button>
+  </div>
+  <div id="apxHud" aria-live="polite">
+    <div class="apx-stat"><span>POSITION</span><strong id="apxPosition">1<small>/8</small></strong></div>
+    <div class="apx-speed"><strong id="apxSpeed">0</strong><span>KM/H</span></div>
+    <div class="apx-stat apx-right"><span>LAP</span><strong id="apxLap">1<small>/3</small></strong></div>
+  </div>
+  <div id="apxProgress"><i id="apxProgressFill"></i></div>
+  <div id="apxNitro"><span>NITRO</span><i><b id="apxNitroFill"></b></i></div>
+  <div id="apxCountdown"></div>
+  <div id="apxResult" class="apx-panel" hidden>
+    <div class="apx-kicker">RACE COMPLETE</div>
+    <h1 id="apxResultTitle">FINISHED</h1>
+    <p id="apxResultText"></p>
+    <button id="apxRestart" type="button">RACE AGAIN</button>
+  </div>
+  <div id="apxPause" hidden>PAUSED</div>
+  <div id="apxControls">
+    <button type="button" data-control="left" aria-label="Steer left">&#8592;</button>
+    <button type="button" data-control="nitro" aria-label="Nitro">N2O</button>
+    <button type="button" data-control="right" aria-label="Steer right">&#8594;</button>
+  </div>
+</div>
+<script src="car-game.js"></script>
 </body>
 </html>
