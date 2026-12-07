@@ -904,12 +904,13 @@ try{
 
 status('sky');
 let skybox=null,skyMat=null;
-const sunIncl=.68,sunAzim=.32;
+const sunIncl=.68;
+let sunAzim=.32;
 try{
   skybox=BABYLON.MeshBuilder.CreateBox('sky',{size:800000},scene);
   const sm=new BABYLON.SkyMaterial('skyM',scene);
-  sm.backFaceCulling=false;sm.turbidity=18;sm.rayleigh=.18;sm.mieCoefficient=.03;sm.mieDirectionalG=.92;
-  sm.mieDirectionalG=.85;sm.inclination=sunIncl;sm.azimuth=sunAzim;sm.luminance=1.0;
+  sm.backFaceCulling=false;sm.turbidity=8;sm.rayleigh=1.8;sm.mieCoefficient=.005;sm.mieDirectionalG=.8;
+  sm.inclination=sunIncl;sm.azimuth=sunAzim;sm.luminance=1.0;
   skybox.material=sm;skyMat=sm;skybox.infiniteDistance=true;skybox.applyFog=false;skybox.isPickable=false;
 }catch(e){}
 
@@ -946,10 +947,8 @@ const fbMat=new BABYLON.StandardMaterial('fbM',scene);
 fbMat.diffuseColor=new BABYLON.Color3(.3,.4,.28);fbMat.specularColor=new BABYLON.Color3(0,0,0);
 fallback.material=fbMat;fallback.position.y=-.5;
 
-/* VISUALS.PP-2026: 'auto' is a continuous time-of-day cycle driven by visuals.js
-   (window.VISUALS.setTime) — el/sun/hemi/fog/exp are recomputed every frame from
-   the sun elevation so the day/night transition never snaps. */
-const TOD={auto:{el:.9,sun:3.2,hemi:.6,fog:[.9,.92,.95],exp:1.18},noon:{el:1.05,sun:3.6,hemi:.75,fog:[.93,.94,.95],exp:1.18},morning:{el:.45,sun:3.0,hemi:.6,fog:[.8,.78,.78],exp:1.15},
+/* 'auto' is a continuous solar-time cycle; its lighting and atmosphere follow the sun elevation. */
+const TOD={auto:{el:.9,sun:3.2,hemi:.6,fog:[.9,.92,.95],exp:1.18},custom:{el:.9,sun:3.2,hemi:.6,fog:[.9,.92,.95],exp:1.18},noon:{el:1.05,sun:3.6,hemi:.75,fog:[.93,.94,.95],exp:1.18},morning:{el:.45,sun:3.0,hemi:.6,fog:[.8,.78,.78],exp:1.15},
   golden:{el:.14,sun:2.6,hemi:.45,fog:[.92,.7,.5],exp:1.2},dusk:{el:-.04,sun:.5,hemi:.25,fog:[.28,.22,.3],exp:1.2},night:{el:-.5,sun:0,hemi:.1,fog:[.02,.03,.06],exp:1.25}};
 const TOD_AMBIENT={noon:[.32,.38,.48],morning:[.28,.32,.4],golden:[.30,.23,.18],dusk:[.10,.09,.13],night:[.035,.045,.075]};
 const ISA_T0=288.15,ISA_LAPSE=.0065,ISA_R=287.05,ISA_G=9.80665,ISA_T11=216.65;
@@ -960,7 +959,39 @@ function isaAtmosphere(alt){
   return{density:pressure/(ISA_R*temperature),speedOfSound:Math.sqrt(1.4*ISA_R*temperature)};
 }
 let currentTOD='noon';
-function setTOD(name){currentTOD=name;applyEnvironment();}
+const TOD_PRESET_CLOCK={noon:'12:00',morning:'08:00',golden:'17:00',dusk:'19:00',night:'00:00'};
+let autoClock=12*3600,customClock=12*3600,autoTODAccumulator=0,autoDaylight=1,autoTwilight=0;
+const isSolarTOD=()=>currentTOD==='auto'||currentTOD==='custom';
+const clockText=seconds=>String(Math.floor(seconds/3600)%24).padStart(2,'0')+':'+String(Math.floor(seconds/60)%60).padStart(2,'0');
+function readCustomClock(){
+  const value=document.getElementById('todTimeInput')?.value||'';
+  const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
+  if(match)customClock=(Number(match[1])*60+Number(match[2]))*60;
+  return customClock;
+}
+function setTOD(name){
+  if(!TOD[name])return;
+  if(name==='auto'&&currentTOD!=='auto'){
+    const starts={noon:12*3600,morning:8*3600,golden:17*3600,dusk:19*3600,night:0};
+    autoClock=currentTOD==='custom'?customClock:(starts[currentTOD]??autoClock);
+    autoTODAccumulator=0;
+  }
+  if(name==='custom')readCustomClock();
+  currentTOD=name;
+  const presetClock=TOD_PRESET_CLOCK[name],timeInput=document.getElementById('todTimeInput');
+  if(presetClock&&timeInput)timeInput.value=presetClock;
+  if(isSolarTOD())updateSolarTOD(0,true);else applyEnvironment();
+}
+{
+  const select=document.getElementById('todSelect');
+  if(select)select.addEventListener('change',()=>setTOD(select.value));
+  const timeInput=document.getElementById('todTimeInput');
+  if(timeInput)timeInput.addEventListener('input',()=>{
+    const select=document.getElementById('todSelect');
+    if(select)select.value='custom';
+    setTOD('custom');
+  });
+}
 function syncNightPostFx(){
   const q=Math.max(0,Math.min(3,Number.isFinite(window._gq)?window._gq:0));
   const night=!!nightMode;
@@ -973,8 +1004,7 @@ function syncNightPostFx(){
 function applyEnvironment(){
   const t=TOD[currentTOD]||TOD.noon,az=sunAzim;
   const wx=currentWeather;
-  /* VISUALS.PP-2026: in 'auto' mode visuals.js writes smooth values into TOD.auto */
-  const auto=currentTOD==='auto';
+  const solar=isSolarTOD();
   const sunK=Math.max(0,t.sun)*wx.sun;
   sun.direction=new BABYLON.Vector3(-Math.cos(t.el)*Math.sin(az),-Math.sin(t.el),-Math.cos(t.el)*Math.cos(az)).normalize();
   sun.intensity=sunK;
@@ -984,19 +1014,22 @@ function applyEnvironment(){
     sun.diffuse.set(1,.78+.20*warm,.52+.46*warm);
   }else sun.diffuse.set(.85,.88,1);
   hemi.intensity=t.hemi*wx.hemi;
-  const ambient=auto?VISUALS_AUTO_AMBIENT:(TOD_AMBIENT[currentTOD]||TOD_AMBIENT.noon);
+  const ambient=solar?VISUALS_AUTO_AMBIENT:(TOD_AMBIENT[currentTOD]||TOD_AMBIENT.noon);
   scene.ambientColor.set(ambient[0]*wx.hemi,ambient[1]*wx.hemi,ambient[2]*wx.hemi);
   if(skyMat){
     skyMat.inclination=Math.max(-.5,.5-t.el/Math.PI);
+    skyMat.azimuth=az;
     const nightK=BABYLON.Scalar.Clamp((-.18-t.el)/.5,0,1);   // 0 day → 1 full night
-    skyMat.luminance=(1-nightK)*(auto?.9:.85)+nightK*.045;
-    if(!auto)skyMat.luminance=currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)*Math.max(.45,wx.sun+.25);
-    skyMat.turbidity=currentWeather.rain>=2?28:(currentWeather.rain||currentWeather.name==='CLOUDY'?22:18);
+    skyMat.luminance=(1-nightK)*(solar?.9:.85)+nightK*.045;
+    if(!solar)skyMat.luminance=currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)*Math.max(.45,wx.sun+.25);
+    skyMat.turbidity=currentWeather.rain>=2?19:(currentWeather.rain||currentWeather.name==='CLOUDY'?12:8);
+    skyMat.rayleigh=1.8;
     /* golden-hour: stronger mie scattering glow when the sun is low */
     const gh=BABYLON.Scalar.Clamp(1-Math.abs(t.el)/0.30,0,1)*(1-nightK);
-    skyMat.mieCoefficient=.03+.05*gh;skyMat.mieDirectionalG=.85+.1*gh;
+    skyMat.mieCoefficient=.005+.018*gh+(currentWeather.rain>=1?.006:0);
+    skyMat.mieDirectionalG=.8+.14*gh;
   }
-  scene.fogDensity=wx.fogD*(auto?(1+.6*BABYLON.Scalar.Clamp((.3-Math.abs(t.el))/.5,0,1)):1);
+  scene.fogDensity=wx.fogD*(solar?(1+.6*BABYLON.Scalar.Clamp((.3-Math.abs(t.el))/.5,0,1)):1);
   const fogMix=Math.max(.08,Math.min(.9,wx.fogD*900));
   /* blend base sky fog toward warm orange right around sunrise/sunset */
   const ghour=BABYLON.Scalar.Clamp(1-Math.abs(t.el-0.02)/0.22,0,1);
@@ -1013,7 +1046,7 @@ function applyEnvironment(){
   scene.clearColor=new BABYLON.Color4(fogColor.r,fogColor.g,fogColor.b,1);
   scene.imageProcessingConfiguration.exposure=t.exp;
   const nightK2=BABYLON.Scalar.Clamp((-.18-t.el)/.5,0,1);
-  scene.environmentIntensity=auto?(1-nightK2)*.95+nightK2*.045:(currentTOD==='night'?.045:(currentTOD==='dusk'?.2:1));
+  scene.environmentIntensity=solar?(1-nightK2)*.95+nightK2*.045:(currentTOD==='night'?.045:(currentTOD==='dusk'?.2:1));
   nightMode=(t.el<0.06)||currentTOD==='night'||currentTOD==='dusk';
   window._sunEl=t.el;
   window._visNightK=nightK2;
@@ -1029,6 +1062,43 @@ function applyEnvironment(){
 }
 const VISUALS_AUTO_AMBIENT=[.25,.3,.4];
 let nightMode=false;
+function updateSolarTOD(dt,force=false){
+  if(!isSolarTOD())return;
+  const auto=currentTOD==='auto';
+  if(auto){
+    autoClock=(autoClock+dt*60)%86400;
+    autoTODAccumulator+=dt;
+    if(!force&&autoTODAccumulator<.1)return;
+    autoTODAccumulator=0;
+  }else if(!force)return;
+  const clock=auto?autoClock:customClock;
+  const latDeg=typeof currentLocation!=='undefined'&&currentLocation?currentLocation.lat:CFG.origin.lat;
+  const latitude=latDeg*Math.PI/180;
+  const now=new Date(),start=new Date(now.getFullYear(),0,0);
+  const dayOfYear=Math.floor((now-start)/86400000);
+  const declination=23.44*Math.PI/180*Math.sin(2*Math.PI*(dayOfYear-81)/365);
+  const hourAngle=(clock/3600-12)*Math.PI/12;
+  const sinEl=Math.sin(latitude)*Math.sin(declination)+Math.cos(latitude)*Math.cos(declination)*Math.cos(hourAngle);
+  const el=Math.asin(BABYLON.Scalar.Clamp(sinEl,-1,1));
+  const east=-Math.cos(declination)*Math.sin(hourAngle);
+  const north=Math.cos(latitude)*Math.sin(declination)-Math.sin(latitude)*Math.cos(declination)*Math.cos(hourAngle);
+  sunAzim=Math.atan2(east,-north);
+  autoDaylight=BABYLON.Scalar.Clamp((el+.12)/.32,0,1);
+  autoDaylight=autoDaylight*autoDaylight*(3-2*autoDaylight);
+  autoTwilight=BABYLON.Scalar.Clamp(1-Math.abs(el)/.38,0,1);
+  const t=TOD[currentTOD];
+  t.el=el;t.sun=3.6*autoDaylight;t.hemi=.1+.65*autoDaylight;
+  t.exp=1.18+.1*(1-autoDaylight);
+  t.fog=[.02+.70*autoDaylight,.035+.77*autoDaylight,.075+.89*autoDaylight];
+  VISUALS_AUTO_AMBIENT[0]=.035+.285*autoDaylight;
+  VISUALS_AUTO_AMBIENT[1]=.045+.335*autoDaylight;
+  VISUALS_AUTO_AMBIENT[2]=.075+.405*autoDaylight;
+  const option=document.querySelector('#todSelect option[value="auto"]');
+  if(option&&auto)option.textContent='Auto cycle · '+clockText(clock)+' (24 min/day)';
+  const timeInput=document.getElementById('todTimeInput'),shownTime=clockText(clock);
+  if(timeInput&&timeInput.value!==shownTime)timeInput.value=shownTime;
+  applyEnvironment();
+}
 
 function makeAirframeBumpTex(){
   const S=1024;
@@ -1385,6 +1455,7 @@ cpGlass.parent=exteriorRoot;
   dash.material=M.cockpitPanel;dash.position.set(0,.32,16.02);dash.rotation.x=.15;dash.parent=exteriorRoot;dash.isPickable=false;
   const pfdM=new BABYLON.StandardMaterial('cpGlass_pfdM',scene);
   pfdM.emissiveColor=new BABYLON.Color3(.08,.75,.92);pfdM.diffuseColor=new BABYLON.Color3(.04,.25,.35);pfdM.disableLighting=true;
+  M.cpGlassPfd=pfdM;
   for(const sx of [-.45,-.20,.20,.45]){
     const scr=BABYLON.MeshBuilder.CreatePlane('cpGlass_ckBayScr'+sx,{width:.18,height:.20},scene);
     scr.material=pfdM;scr.position.set(sx,.34,16.14);scr.rotation.x=-.15;scr.parent=exteriorRoot;scr.isPickable=false;
@@ -1733,11 +1804,13 @@ function setupFireAndSmoke(){
   const fireTex=mkTex('fireT',c=>{c.clearRect(0,0,128,128);const g=c.createRadialGradient(64,70,2,64,64,62);g.addColorStop(0,'rgba(255,255,230,1)');g.addColorStop(.25,'rgba(255,210,90,.95)');g.addColorStop(.55,'rgba(255,100,20,.55)');g.addColorStop(1,'rgba(200,30,0,0)');c.fillStyle=g;c.fillRect(0,0,128,128);});
   const smokeTex=mkTex('smokeT',c=>{c.clearRect(0,0,128,128);for(let i=0;i<9;i++){const x=64+(Math.random()-.5)*44,y=64+(Math.random()-.5)*44,r=26+Math.random()*22,g=c.createRadialGradient(x,y,2,x,y,r);g.addColorStop(0,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,128,128);}});
   const emberTex=mkTex('emberT',c=>{c.clearRect(0,0,128,128);const g=c.createRadialGradient(64,64,0,64,64,60);g.addColorStop(0,'rgba(255,255,200,1)');g.addColorStop(.3,'rgba(255,160,40,.9)');g.addColorStop(1,'rgba(255,80,0,0)');c.fillStyle=g;c.fillRect(0,0,128,128);});
+  const apuEmitter=new BABYLON.TransformNode('apuFireEmitter',scene);
+  apuEmitter.parent=aircraftRoot;apuEmitter.position.set(0,-.8,-15);
   window._smokeTex=smokeTex;
   window._fireTex=fireTex;
   const flareURL='https://assets.babylonjs.com/textures/flare.png';
-  for(const key of ['L','R']){
-    const emNode=engineEmitNodes[key];
+  for(const key of ['L','R','A']){
+    const emNode=key==='A'?apuEmitter:engineEmitNodes[key];
 
     /* Fire */
     const f=new BABYLON.ParticleSystem('fire_'+key,600,scene);
@@ -1862,8 +1935,8 @@ function updateFireAndSmoke(dt){
   {const on=faults.has('COCKPIT_SMOKE');const inCk=(camMode===1);
    if(cockpitSmokePS){if(on&&inCk){if(!cockpitSmokePS.isStarted())cockpitSmokePS.start();}else if(cockpitSmokePS.isStarted())cockpitSmokePS.stop();}
    const hz=document.getElementById('smokeHaze');if(hz)hz.style.opacity=(on&&inCk)?'.6':'0';}
-  for(const key of ['L','R']){
-    const active=faults.has('ENG_FIRE_'+key)||ENG.fireWarning[key];
+  for(const key of ['L','R','A']){
+    const active=faults.has(key==='A'?'APU_FIRE':'ENG_FIRE_'+key)||ENG.fireWarning[key];
     const f=firePS[key],s=smokePS[key];
     if(!f||!s)continue;
     if(active){
@@ -1927,12 +2000,15 @@ function updateFireAndSmoke(dt){
   if(window._rwMats){
     const wet=(currentWeather&&currentWeather.rain>=1)?1:0;
     const q=Math.max(0,Math.min(3,Number(window._gq)||0));
-    const gloss=[.20,.29,.39,.50][q],sharp=[22,30,40,52][q];
     for(const rm of window._rwMats){
       if(!rm)continue;
-      if(wet){rm.specularColor.set(gloss,gloss*1.04,gloss*1.12);rm.specularPower=sharp;}
-      else{rm.specularColor.set(.12,.12,.12);rm.specularPower=18;}
+      rm.roughness=wet?[.5,.4,.3,.22][q]:.84;
+      rm.environmentIntensity=wet?[.38,.52,.7,.88][q]:.3;
     }
+  }
+  if(window._taxiMats){
+    const wet=!!(currentWeather&&currentWeather.rain>=1),q=Math.max(0,Math.min(3,Number(window._gq)||0));
+    for(const material of window._taxiMats){material.roughness=wet?[.48,.38,.28,.2][q]:.82;material.environmentIntensity=wet?.8:.24;}
   }
   /* Wake/mist trail while decelerating in water during a ditching */
   if(splashMistPS){
@@ -1946,6 +2022,118 @@ function updateFireAndSmoke(dt){
 }
 /* ========== END PARTICLE SYSTEMS ========== */
 let ksExtraMeshes=[];
+const pavementMaps=(()=>{
+  const size=256;
+  const make=(name,base,spread,joint)=>{
+    const tex=new BABYLON.DynamicTexture(name,{width:size,height:size},scene,false),ctx=tex.getContext();
+    const data=ctx.createImageData(size,size);
+    for(let i=0;i<size*size;i++){
+      const shade=Math.max(0,Math.min(255,base+(Math.random()-.5)*spread))|0,o=i*4;
+      data.data[o]=data.data[o+1]=data.data[o+2]=shade;data.data[o+3]=255;
+    }
+    ctx.putImageData(data,0,0);
+    ctx.strokeStyle=`rgba(${joint},${joint},${joint},.9)`;ctx.lineWidth=2;
+    for(let p=0;p<=size;p+=64){ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,size);ctx.stroke();ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(size,p);ctx.stroke();}
+    for(let i=0;i<80;i++){
+      const x=Math.random()*size,y=Math.random()*size;
+      ctx.strokeStyle=`rgba(${joint},${joint},${joint},${.12+Math.random()*.2})`;
+      ctx.lineWidth=.5+Math.random()*1.5;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+(Math.random()-.5)*22,y+Math.random()*24);ctx.stroke();
+    }
+    tex.update(false);tex.wrapU=tex.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;tex.anisotropicFilteringLevel=8;return tex;
+  };
+  return{
+    bump:make('airportPavementBump',128,30,72),
+    roughness:make('airportPavementRoughness',218,40,90),
+    ao:make('airportPavementAO',245,16,96)
+  };
+})();
+function makePavementPBR(name,albedo,scaleU,scaleV,color){
+  const material=new BABYLON.PBRMaterial(name,scene);
+  material.albedoTexture=albedo;
+  material.albedoColor=color||new BABYLON.Color3(.86,.87,.88);
+  material.metallic=0;material.roughness=.84;material.environmentIntensity=.22;
+  material.bumpTexture=pavementMaps.bump.clone();material.bumpTexture.level=.28;
+  material.roughnessTexture=pavementMaps.roughness.clone();
+  material.ambientTexture=pavementMaps.ao.clone();material.useAmbientInGrayScale=true;material.ambientTextureStrength=.42;
+  for(const tex of [material.bumpTexture,material.roughnessTexture,material.ambientTexture]){
+    tex.uScale=scaleU||8;tex.vScale=scaleV||8;tex.wrapU=tex.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;tex.anisotropicFilteringLevel=8;
+  }
+  material.backFaceCulling=false;
+  return material;
+}
+function makeTerminalGlassTexture(name){
+  const width=768,height=384,columns=24,rows=4,cellW=width/columns,cellH=height/rows;
+  const texture=new BABYLON.DynamicTexture(name,{width,height},scene,true),ctx=texture.getContext();
+  const facade=ctx.createLinearGradient(0,0,0,height);
+  facade.addColorStop(0,'#364c5b');facade.addColorStop(.52,'#233a4a');facade.addColorStop(1,'#172a38');
+  ctx.fillStyle=facade;ctx.fillRect(0,0,width,height);
+  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
+    const x=col*cellW,y=row*cellH,lit=Math.random()<.12;
+    const pane=ctx.createLinearGradient(x,y,x+cellW,y+cellH);
+    pane.addColorStop(0,lit?'#b49a6c':'#7893a4');
+    pane.addColorStop(.12,lit?'#665b48':'#304c5d');
+    pane.addColorStop(1,lit?'#353b38':'#1c3444');
+    ctx.fillStyle=pane;ctx.fillRect(x+3,y+4,cellW-6,cellH-8);
+    ctx.fillStyle='rgba(205,228,240,.12)';ctx.fillRect(x+5,y+5,Math.max(1,cellW*.08),cellH-10);
+  }
+  ctx.fillStyle='rgba(174,194,204,.7)';
+  for(let col=0;col<=columns;col++)ctx.fillRect(col*cellW-1,0,2,height);
+  for(let row=0;row<=rows;row++)ctx.fillRect(0,row*cellH-2,width,4);
+  ctx.fillStyle='rgba(12,24,33,.68)';ctx.fillRect(0,0,width,5);ctx.fillRect(0,height-5,width,5);
+  texture.update();texture.wrapU=texture.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;
+  texture.anisotropicFilteringLevel=16;
+  return texture;
+}
+function makeApronConcreteTexture(name){
+  const size=1024,panel=size/4;
+  const texture=new BABYLON.DynamicTexture(name,{width:size,height:size},scene,true);
+  const ctx=texture.getContext();
+  ctx.fillStyle='#777a77';ctx.fillRect(0,0,size,size);
+  for(let row=0;row<4;row++)for(let col=0;col<4;col++){
+    const x=col*panel,y=row*panel,shade=116+Math.random()*18;
+    ctx.save();ctx.beginPath();ctx.rect(x+2,y+2,panel-4,panel-4);ctx.clip();
+    const slab=ctx.createLinearGradient(x,y,x+panel,y+panel);
+    slab.addColorStop(0,`rgb(${shade+5},${shade+7},${shade+3})`);
+    slab.addColorStop(1,`rgb(${shade-5},${shade-3},${shade-6})`);
+    ctx.fillStyle=slab;ctx.fillRect(x,y,panel,panel);
+    for(let i=0;i<5;i++){
+      const sx=x+Math.random()*panel,sy=y+Math.random()*panel,r=18+Math.random()*72;
+      const stain=ctx.createRadialGradient(sx,sy,1,sx,sy,r);
+      stain.addColorStop(0,`rgba(48,50,47,${.035+Math.random()*.035})`);
+      stain.addColorStop(1,'rgba(48,50,47,0)');
+      ctx.fillStyle=stain;ctx.fillRect(sx-r,sy-r,r*2,r*2);
+    }
+    ctx.restore();
+  }
+  for(let i=0;i<42000;i++){
+    const shade=(82+Math.random()*100)|0,alpha=.025+Math.random()*.09,r=.5+Math.random()*2;
+    ctx.fillStyle=`rgba(${shade},${shade+((Math.random()*3)|0)},${shade-2},${alpha})`;
+    ctx.fillRect(Math.random()*size,Math.random()*size,r,r);
+  }
+  for(let i=0;i<42;i++){
+    const x=Math.random()*size,y=Math.random()*size,r=12+Math.random()*38;
+    const stain=ctx.createRadialGradient(x,y,1,x,y,r);
+    stain.addColorStop(0,`rgba(34,36,35,${.08+Math.random()*.1})`);
+    stain.addColorStop(1,'rgba(34,36,35,0)');
+    ctx.fillStyle=stain;ctx.fillRect(x-r,y-r,r*2,r*2);
+  }
+  for(let i=0;i<56;i++){
+    const x=Math.random()*size,y=Math.random()*size;
+    ctx.strokeStyle=`rgba(48,50,48,${.08+Math.random()*.12})`;ctx.lineWidth=.5+Math.random();
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+(Math.random()-.5)*30,y+4+Math.random()*42);ctx.stroke();
+  }
+  ctx.lineWidth=2;
+  for(let p=0;p<=size;p+=panel){
+    ctx.strokeStyle='rgba(30,33,32,.72)';ctx.beginPath();
+    ctx.moveTo(p,0);ctx.lineTo(p,size);ctx.moveTo(0,p);ctx.lineTo(size,p);ctx.stroke();
+    ctx.strokeStyle='rgba(218,222,215,.3)';ctx.lineWidth=1;ctx.beginPath();
+    ctx.moveTo(p+3,0);ctx.lineTo(p+3,size);ctx.moveTo(0,p+3);ctx.lineTo(size,p+3);ctx.stroke();
+    ctx.lineWidth=2;
+  }
+  texture.update(true);texture.wrapU=texture.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;
+  texture.anisotropicFilteringLevel=16;
+  return texture;
+}
 /* one painted runway slab (asphalt + markings + designators + shoulder). idx>0 = extra runway at world (px,pz) */
 function makeRunwaySlab(rw,px,pz,idx){
   idx=idx||0;
@@ -1997,10 +2185,8 @@ function makeRunwaySlab(rw,px,pz,idx){
   dsg(d0,46,false);dsg(d1,46,true);
   tex.update(true);tex.anisotropicFilteringLevel=16;
 
-  const m=new BABYLON.StandardMaterial('rwM'+sfx,scene);
-  m.diffuseTexture=tex;m.specularColor=new BABYLON.Color3(.12,.12,.12);m.specularPower=18;
-  m.diffuseColor=new BABYLON.Color3(.82,.82,.84);
-  m.emissiveColor=new BABYLON.Color3(.055,.055,.06);m.backFaceCulling=false;
+  const m=makePavementPBR('rwM'+sfx,tex,Math.max(4,rw.wid/5),Math.max(8,rw.len/28),new BABYLON.Color3(.82,.82,.84));
+  m.environmentIntensity=.3;
   if(idx){try{m.zOffset=-idx*2;m.zOffsetUnits=-idx*2;shM.zOffset=-idx;}catch(e){}}
   g.material=m;g.receiveShadows=true;
   const edgeLights=BABYLON.MeshBuilder.CreateSphere('rwEdgeLights'+sfx,{diameter:.8,segments:6},scene);
@@ -2430,6 +2616,9 @@ for(const sgn of [1,-1]){
   top.rotation.z=Math.PI/2;top.position.y=.08;top.material=M.fireHandle;top.parent=pivot;
   const lbl=BABYLON.MeshBuilder.CreatePlane('fhL'+key,{width:.1,height:.03,sideOrientation:BABYLON.Mesh.DOUBLESIDE},scene);
   lbl.position.set(sgn*.15,-.26,14.19);lbl.rotation.x=-Math.PI/2.2;lbl.parent=interiorRoot;
+  const hitBox=BABYLON.MeshBuilder.CreateBox('fhHit'+key,{width:.16,height:.24,depth:.16},scene);
+  hitBox.position.set(sgn*.15,-.19,14.25);hitBox.parent=interiorRoot;
+  hitBox.visibility=0;hitBox.isPickable=true;hitBox.metadata={hot:true,proxy:true};
   const lm=new BABYLON.StandardMaterial('fhLm'+key,scene);
   lm.emissiveColor=new BABYLON.Color3(.85,.85,.88);lm.albedoColor=new BABYLON.Color3(.1,.1,.1);
   const lt=new BABYLON.DynamicTexture('fhLt'+key,{width:128,height:40},scene,true);
@@ -2962,7 +3151,7 @@ const cbm=tmat(cb,.45);
     def(6,0,1,'NOSE',()=>window._taxiOn!==false,()=>{window._taxiOn=!(window._taxiOn!==false);say('TAXI LIGHT '+(window._taxiOn?'ON':'OFF'));},'TAXI / NOSE LIGHT');
     def(6,0,2,'STRBE',()=>window._strobeOn!==false,()=>{window._strobeOn=!(window._strobeOn!==false);say('STROBES '+(window._strobeOn?'ON':'OFF'));},'STROBE LIGHTS');
     def(6,0,3,'NAV',()=>window._navOn!==false,()=>{window._navOn=!(window._navOn!==false);say('NAV LIGHTS '+(window._navOn?'ON':'OFF'));},'NAV LIGHTS');
-    def(6,1,0,'BELTS',()=>!!window._belts,()=>{const modes=['AUTO','ON','OFF'];AIRSYS.cabin.beltMode=modes[(modes.indexOf(AIRSYS.cabin.beltMode)+1)%modes.length];if(typeof window.playCabinChime==='function')window.playCabinChime();else snd('chime');say('SEAT BELT SIGN '+AIRSYS.cabin.beltMode);},'SEAT BELT SIGN · AUTO / ON / OFF',()=>AIRSYS.cabin.beltMode);
+    def(6,1,0,'BELTS',()=>!!window._belts,()=>cycleSeatbeltMode(),'SEAT BELT SIGN · AUTO / ON / OFF',()=>AIRSYS.cabin.beltMode);
     def(6,1,1,'NOSMK',()=>AIRSYS.cabin.noSmoke,()=>{AIRSYS.cabin.noSmoke=!AIRSYS.cabin.noSmoke;window._noSmoke=AIRSYS.cabin.noSmoke;say('NO SMOKING SIGN '+(AIRSYS.cabin.noSmoke?'ON':'OFF'));},'NO SMOKING SIGN');
     def(6,1,2,'DOME',()=>!!window._dome,()=>{window._dome=!window._dome;try{scene.getLightByName('cpL').setEnabled(window._dome);scene.getLightByName('cpL2').setEnabled(window._dome);}catch(e){}},'COCKPIT DOME LIGHT');
     def(6,1,3,'BEACON',()=>AIRSYS.lights.beacon,()=>{AIRSYS.lights.beacon=!AIRSYS.lights.beacon;say('BEACON LIGHT '+(AIRSYS.lights.beacon?'ON':'OFF'));},'BEACON LIGHT');
@@ -2970,7 +3159,7 @@ const cbm=tmat(cb,.45);
     def(7,0,0,'START',()=>ENG.starting||ENG.L.state==='RUNNING'||ENG.R.state==='RUNNING',()=>dispatchKey('KeyI'),'ENGINE START');
     def(7,0,1,'REV',()=>!!plane.reverserOn,()=>dispatchKey('KeyN'),'THRUST REVERSERS');
     def(7,0,2,'ABRK',()=>!!plane._ab,()=>{plane._ab=!plane._ab;say('AUTOBRAKE '+(plane._ab?'ARMED':'OFF'));},'AUTOBRAKE');
-    def(7,0,3,'APU BLEED',()=>ENG.apuBleed,()=>{ENG.apuBleed=!ENG.apuBleed;say('APU BLEED '+(ENG.apuBleed?'ON':'OFF'));},'APU BLEED AIR · ENGINE START AIR SUPPLY');
+    def(7,0,3,'APU BLEED',()=>ENG.apuBleed,()=>toggleAPUBleed(),'APU BLEED AIR · ENGINE START AIR SUPPLY');
     def(7,1,0,'OXY',()=>AIRSYS.cabin.oxygen,()=>{AIRSYS.cabin.oxygen=!AIRSYS.cabin.oxygen;say('PASSENGER OXYGEN '+(AIRSYS.cabin.oxygen?'DEPLOYED':'NORMAL'));},'PASSENGER OXYGEN');
     def(7,1,1,'APU',()=>ENG.apu.running||ENG.apu.spooling,()=>{toggleAPU();say('APU '+(ENG.apu.spooling?'STARTING':ENG.apu.running?'RUNNING':'OFF'));},'APU START / STOP');
     def(7,1,2,'FUEL L',()=>AIRSYS.engine.fuelCutoffLeft,()=>setFuelCutoff('L'),'LEFT ENGINE FUEL CUTOFF');
@@ -3417,6 +3606,8 @@ const cbm=tmat(cb,.45);
   CKI.addMesh(['thrK0','thrLv0','thrK1','thrLv1'],{label:'THROTTLE · drag up / down',state:()=>Math.round(plane.throttle*100)+'%',drag:true,act:()=>{},wheel:d=>{plane.throttle=Math.max(0,Math.min(1,plane.throttle+d*.05));}});
   CKI.addMesh(['fuelCutL','fuelCutCapL'],{label:'ENG 1 FUEL CONTROL · RUN / CUTOFF',state:()=>AIRSYS.engine.fuelCutoffLeft?'CUTOFF':'RUN',act:()=>{snd('lever');setFuelCutoff('L');}});
   CKI.addMesh(['fuelCutR','fuelCutCapR'],{label:'ENG 2 FUEL CONTROL · RUN / CUTOFF',state:()=>AIRSYS.engine.fuelCutoffRight?'CUTOFF':'RUN',act:()=>{snd('lever');setFuelCutoff('R');}});
+  CKI.addMesh(['fhTL','fhSL','fhHitL'],{label:'ENG 1 FIRE HANDLE · pull',state:()=>ENG.fireHandlesPulled.L?'PULLED':'IN',act:()=>{snd('lever');toggleFireHandle('L');}});
+  CKI.addMesh(['fhTR','fhSR','fhHitR'],{label:'ENG 2 FIRE HANDLE · pull',state:()=>ENG.fireHandlesPulled.R?'PULLED':'IN',act:()=>{snd('lever');toggleFireHandle('R');}});
   CKI.addMesh(['parkBrk','parkBrkStem'],{label:'PARKING BRAKE LEVER',state:()=>plane.parkingBrake?'SET':'RELEASED',act:()=>{snd('lever');plane.parkingBrake=!plane.parkingBrake;say('PARKING BRAKE '+(plane.parkingBrake?'SET':'RELEASED'));}});
   const gearLeverPivot=scene.getTransformNodeByName('gearLeverPivot');
   const pbLampMesh=scene.getMeshByName('parkBrkLamp');
@@ -3658,24 +3849,48 @@ const ENG={
   apu:{running:false,n2:0,egt:15,spooling:false},
   L:{n1:0,n2:0,egt:15,ff:0,state:'OFF',starterTimer:0,shutdownTimer:0},
   R:{n1:0,n2:0,egt:15,ff:0,state:'OFF',starterTimer:0,shutdownTimer:0},
-  starting:false,startTimer:0,gateStartStep:'OFF',gateStarting:null,
-  fireWarning:{L:false,R:false},
-  fireHandlesPulled:{L:false,R:false}
+  starting:false,startTimer:0,startTargets:[],gateStartStep:'OFF',gateStarting:null,
+  fireWarning:{L:false,R:false,A:false},
+  fireHandlesPulled:{L:false,R:false,A:false},
+  fireBottles:{L:{1:false,2:false},R:{1:false,2:false},A:{1:false,2:false}},
+  fireTarget:null
 };
-const electricalPower=()=>ENG.battery||AIRSYS.electrical.extPower||(ENG.apu.running&&window._apuGen!==false)||
+const mainElectricalPower=()=>AIRSYS.electrical.extPower||(ENG.apu.running&&window._apuGen!==false)||
   (ENG.L.state==='RUNNING'&&window._genL!==false)||(ENG.R.state==='RUNNING'&&window._genR!==false);
+const electricalPower=()=>ENG.battery||mainElectricalPower();
+scene.registerBeforeRender(()=>{
+  const display=M.cpGlassPfd;
+  const mainOn=mainElectricalPower();
+  if(display){
+    display.emissiveColor.set(mainOn ? .08 : 0,mainOn ? .75 : 0,mainOn ? .92 : 0);
+    display.diffuseColor.set(mainOn ? .04 : .005,mainOn ? .25 : .005,mainOn ? .35 : .008);
+  }
+  const cabinOn=camMode===1&&electricalPower();
+  if(cockpitLight.isEnabled()!==cabinOn)cockpitLight.setEnabled(cabinOn);
+  if(cockpitLight2.isEnabled()!==cabinOn)cockpitLight2.setEnabled(cabinOn);
+});
 function syncFuelPumps(){
   ENG.fuelPumps=AIRSYS.fuel.leftPump||AIRSYS.fuel.rightPump||AIRSYS.fuel.centerLeft||AIRSYS.fuel.centerRight;
 }
 function toggleAPU(){
   if(ENG.apu.running||ENG.apu.spooling){
     ENG.apu.running=false;ENG.apu.spooling=false;ENG.apu.n2=0;ENG.apu.egt=15;
+    ENG.apuBleed=false;window._apuGen=false;
   }else{
-    if(currentLocation.start==='gate'&&(!electricalPower()||!AIRSYS.fuel.leftPump)){
-      showMsg(!electricalPower()?'APU START INHIBITED · NO ELECTRICAL POWER':'APU START INHIBITED · LEFT FUEL PUMP OFF',2500);
+    if(!electricalPower()){
+      showMsg('APU START INHIBITED · NO ELECTRICAL POWER',2500);
       return;
     }
-    ENG.apu.n2=0;ENG.apu.egt=15;ENG.apu.spooling=true;
+    if(!ENG.fuelPumps&&currentLocation.start==='gate'){
+      AIRSYS.fuel.leftPump=AIRSYS.fuel.rightPump=true;
+      AIRSYS.fuel.centerLeft=AIRSYS.fuel.centerRight=true;
+      syncFuelPumps();
+    }
+    if(!ENG.fuelPumps){
+      showMsg('APU START INHIBITED · FUEL PUMPS OFF',2500);
+      return;
+    }
+    ENG.apu.n2=0;ENG.apu.egt=15;ENG.apu.spooling=true;ENG.apuBleed=false;
   }
 }
 function setCockpitBrightness(){
@@ -3710,7 +3925,7 @@ const AIRSYS={
   hydraulic:{leftEngine:true,rightEngine:true,systemAElectric:false,systemBElectric:false},
   fuel:{crossfeed:false,leftPump:false,rightPump:false,centerLeft:false,centerRight:false},
   antiIce:{wing:false,engineLeft:false,engineRight:false,windowLeft:true,windowRight:true,wiperLeft:'OFF',wiperRight:'OFF',rainRepellent:false},
-  air:{packLeft:true,packRight:true,trimLeft:true,trimRight:true,recircUpper:true,recircLower:true,
+  air:{packLeft:true,packRight:true,crossBleed:false,trimLeft:true,trimRight:true,recircUpper:true,recircLower:true,
     equipCooling:'AUTO',outflow:'AUTO',landingAltitude:0,zoneTemp:22},
   cabin:{beltMode:'AUTO',oxygen:false,noSmoke:true,emergencyLights:'ARMED'},
   gpws:{terrainOverride:false,gearOverride:false,flapOverride:false,glideslopeInhibit:false},
@@ -3730,6 +3945,7 @@ const windVec=new BABYLON.Vector3(0,0,0);
 const FAULTS={
   ENG_FIRE_L:{sev:3,label:'ENG 1 FIRE',    reset:'EXTINGUISH'},
   ENG_FIRE_R:{sev:3,label:'ENG 2 FIRE',    reset:'EXTINGUISH'},
+  APU_FIRE:  {sev:3,label:'APU FIRE',      reset:'EXTINGUISH'},
   HYD_LOSS:  {sev:2,label:'HYD PRESS LO',  reset:'LATCHED'},
   ELEC_BUS:  {sev:2,label:'ELEC BUS OFF',  reset:'LATCHED'},
   ADC_FAULT: {sev:1,label:'AIR DATA FAULT',reset:'LATCHED'},
@@ -3804,23 +4020,29 @@ class FaultController{
   worst(){ let w=0; for(const n in this.latched){ const s=FAULTS[n]?FAULTS[n].sev:1; if(s>w)w=s; } return w; }
 }
 const faults=new FaultController();
-const fireTimers={L:0,R:0};
+const fireTimers={L:0,R:0,A:0};
 const faultT={oil:0,cab:0};
 const engFactor={L:1,R:1};
 
 function triggerFire(key){
-  if(faults.has('ENG_FIRE_'+key)) return;
-  faults.inject('ENG_FIRE_'+key);
+  const fault=key==='A'?'APU_FIRE':'ENG_FIRE_'+key;
+  if(faults.has(fault)) return;
+  faults.inject(fault);
   fireTimers[key]=0;
   ENG.fireWarning[key]=true;
-  XF.fireSaid[key]=performance.now()/1000;
-  try{masterWarn(true);setTimeout(()=>{if(faults.has('ENG_FIRE_'+key))speak(key==='L'?'engine 1 fire':'engine 2 fire');},450);}catch(e){}
+  if(key!=='A')XF.fireSaid[key]=performance.now()/1000;
+  try{masterWarn(true);setTimeout(()=>{if(faults.has(fault))speak(key==='A'?'APU fire':key==='L'?'engine 1 fire':'engine 2 fire');},450);}catch(e){}
 }
 function extinguishFire(key){
-  faults.clear('ENG_FIRE_'+key);
+  faults.clear(key==='A'?'APU_FIRE':'ENG_FIRE_'+key);
   ENG.fireWarning[key]=false;
   fireTimers[key]=0;
-  XF.fireSaid[key]=0;
+  if(key!=='A')XF.fireSaid[key]=0;
+  const fire=firePS[key],smoke=smokePS[key],embers=emberPS[key];
+  for(const ps of [fire,smoke,embers]){
+    if(!ps)continue;
+    try{ps.stop();if(typeof ps.reset==='function')ps.reset();}catch(e){console.warn('Unable to clear fire particles',e);}
+  }
 }
 
 function updateFaults(dt){
@@ -3863,6 +4085,13 @@ function updateFaults(dt){
         ENG[k].state='SHUTDOWN';
         showMsg('ENG '+k+' FAILED · FIRE',3000);
       }
+    }
+  }
+  if(faults.has('APU_FIRE')){
+    fireTimers.A+=dt;
+    if(fireTimers.A>30&&ENG.apu.running){
+      ENG.apu.running=false;ENG.apu.spooling=false;ENG.apuBleed=false;window._apuGen=false;
+      showMsg('APU FAILED · FIRE',3000);
     }
   }
 
@@ -3928,7 +4157,172 @@ function updateFaultHUD(){
 }
 /* ================= END FAULT CONTROL ================= */
 
+function setGateServices(stand){
+  if(window._gateServiceRoot){
+    try{window._gateServiceRoot.dispose(false,true);}catch(e){console.warn('Gate service cleanup failed',e);}
+    window._gateServiceRoot=null;
+  }
+  if(!stand||!stand.root||stand.root.isDisposed())return;
+  const service=new BABYLON.TransformNode('gateServices',scene);
+  service.parent=stand.root;service.position.set(stand.x,.08,stand.z);service.rotation.y=stand.localYaw||0;
+  const mat=(name,color,emissive)=>{
+    const m=new BABYLON.StandardMaterial(name,scene);m.diffuseColor=new BABYLON.Color3(...color);
+    m.emissiveColor=new BABYLON.Color3(...(emissive||[0,0,0]));m.specularColor=BABYLON.Color3.Black();return m;
+  };
+  const chockMat=mat('gateChockM',[.92,.55,.08],[.12,.045,0]);
+  const gpuMat=mat('gateGpuM',[.12,.2,.26]);
+  const lampMat=mat('gateGpuLampM',[.12,.8,.42],[.12,.8,.42]);
+  const block=(name,w,h,d,x,y,z,material)=>{
+    const mesh=BABYLON.MeshBuilder.CreateBox(name,{width:w,height:h,depth:d},scene);
+    mesh.parent=service;mesh.position.set(x,y,z);mesh.material=material;mesh.isPickable=false;return mesh;
+  };
+  for(const x of [-2.4,2.4]){
+    for(const z of [-2.55,-1.7])block('gateWheelChock',.62,.24,.34,x,.22,z,chockMat);
+  }
+  block('gateGpuCart',1.45,.78,.9,5.1,.48,-1.3,gpuMat);
+  for(const x of [4.65,5.55]){
+    const wheel=BABYLON.MeshBuilder.CreateCylinder('gateGpuWheel',{height:.18,diameter:.32,tessellation:8},scene);
+    wheel.parent=service;wheel.position.set(x,.19,-1.3);wheel.rotation.z=Math.PI/2;wheel.material=chockMat;wheel.isPickable=false;
+  }
+  block('gateGpuDisplay',.45,.2,.08,5.1,.83,-1.76,lampMat);
+  const cable=BABYLON.MeshBuilder.CreateLines('gateGpuCable',{points:[
+    new BABYLON.Vector3(4.35,.13,-1.3),new BABYLON.Vector3(3.2,.11,-.8),
+    new BABYLON.Vector3(2.4,.11,-.15),new BABYLON.Vector3(1.7,.11,.4)
+  ]},scene);
+  cable.parent=service;cable.color=new BABYLON.Color3(.12,.17,.19);cable.isPickable=false;
+  window._gateServiceRoot=service;
+}
+
+function makeGroundVehicle(kind,parent){
+  const root=new BABYLON.TransformNode('groundVehicle_'+kind,scene);
+  if(parent)root.parent=parent;
+  const colors={
+    tug:{body:[.96,.68,.08],cab:[.96,.72,.12]},
+    gpu:{body:[.18,.34,.42],cab:[.26,.42,.48]},
+    fuel:{body:[.88,.84,.72],cab:[.82,.18,.12]},
+    catering:{body:[.88,.9,.92],cab:[.22,.42,.58]}
+  }[kind]||{body:[.95,.68,.08],cab:[.95,.72,.12]};
+  const makeMat=(name,color,emissive)=>{
+    const material=new BABYLON.StandardMaterial(name+'_'+kind,scene);
+    material.diffuseColor=new BABYLON.Color3(...color);
+    material.emissiveColor=new BABYLON.Color3(...(emissive||[0,0,0]));
+    material.specularColor=new BABYLON.Color3(.18,.18,.18);
+    return material;
+  };
+  const bodyMat=makeMat('serviceBody',colors.body),cabMat=makeMat('serviceCab',colors.cab);
+  const glassMat=makeMat('serviceGlass',[.08,.2,.27],[.02,.05,.07]);
+  const wheelMat=makeMat('serviceWheel',[.055,.06,.065]);
+  const beaconMat=makeMat('serviceBeacon',[1,.38,.04],[1,.24,.015]);
+  const box=(name,w,h,d,x,y,z,material)=>{
+    const mesh=BABYLON.MeshBuilder.CreateBox(name+'_'+kind,{width:w,height:h,depth:d},scene);
+    mesh.parent=root;mesh.position.set(x,y,z);mesh.material=material;mesh.isPickable=false;return mesh;
+  };
+  const long=kind==='fuel'||kind==='catering'?6:4.7;
+  box('serviceChassis',2.45,.75,long,0,.8,0,bodyMat);
+  box('serviceCab',2.2,1.35,1.65,0,1.75,.65,cabMat);
+  box('serviceWindshield',1.72,.72,.045,0,1.92,1.49,glassMat);
+  box('serviceRoof',2.3,.16,1.78,0,2.5,.65,bodyMat);
+  if(kind==='fuel'){
+    const tank=BABYLON.MeshBuilder.CreateCylinder('serviceTank_'+kind,{height:3.7,diameter:1.75,tessellation:16},scene);
+    tank.parent=root;tank.rotation.x=Math.PI/2;tank.position.set(0,1.65,-.9);tank.material=makeMat('serviceTankPaint',[.9,.88,.79]);tank.isPickable=false;
+  }else if(kind==='catering'){
+    box('serviceLift',2.7,.18,2.1,0,2.15,-1.7,bodyMat);
+    box('servicePlatform',2.7,.12,1.1,0,2.5,-1.4,bodyMat);
+  }else if(kind==='gpu'){
+    box('serviceGenerator',1.2,.72,1.25,0,1.48,-1.45,bodyMat);
+  }
+  for(const z of [-long*.34,long*.34])for(const x of [-1.22,1.22]){
+    const wheel=BABYLON.MeshBuilder.CreateCylinder('serviceWheel_'+kind,{height:.28,diameter:.82,tessellation:10},scene);
+    wheel.parent=root;wheel.rotation.z=Math.PI/2;wheel.position.set(x,.47,z);wheel.material=wheelMat;wheel.isPickable=false;
+  }
+  const beacon=BABYLON.MeshBuilder.CreateSphere('serviceBeacon_'+kind,{diameter:.34,segments:8},scene);
+  beacon.parent=root;beacon.position.set(0,2.78,.5);beacon.material=beaconMat;beacon.isPickable=false;
+  return root;
+}
+
+function clearGroundServiceVehicles(){
+  const vehicles=window._groundServiceVehicles||[];
+  for(const vehicle of vehicles){try{if(vehicle&&!vehicle.isDisposed())vehicle.dispose(false,true);}catch(e){console.warn('Ground vehicle cleanup failed',e);}}
+  window._groundServiceVehicles=[];
+}
+
+function isAircraftAtGate(){
+  const stand=window.apGeo&&window.apGeo.gateStand;
+  if(!stand||!plane.onGround||Math.hypot(plane.vel.x,plane.vel.z)>1.5)return false;
+  const standWorld=BABYLON.Vector3.TransformCoordinates(
+    new BABYLON.Vector3(stand.x,0,stand.z),stand.root.computeWorldMatrix(true)
+  );
+  return Math.hypot(plane.pos.x-standWorld.x,plane.pos.z-standWorld.z)<28;
+}
+
+function startPushback(){
+  if(window._groundPushback)return 'Pushback is already in progress.';
+  const stand=window.apGeo&&window.apGeo.gateStand;
+  if(!stand||!isAircraftAtGate())return 'Unable: stop at a gate before requesting pushback.';
+  const rotation=BABYLON.Matrix.Identity();
+  plane.quat.toRotationMatrix(rotation);
+  const forward=BABYLON.Vector3.TransformNormal(new BABYLON.Vector3(0,0,1),rotation).normalize();
+  const tug=makeGroundVehicle('tug');
+  const towbar=BABYLON.MeshBuilder.CreateLines('pushbackTowbar',{points:[
+    plane.pos.add(forward.scale(19)),plane.pos.add(forward.scale(22.5))
+  ]},scene);
+  towbar.color=new BABYLON.Color3(.22,.24,.25);towbar.isPickable=false;
+  setGateServices(null);
+  AIRSYS.electrical.extPower=false;AIRSYS.electrical.towingPower=false;
+  clearGroundServiceVehicles();
+  plane.parkingBrake=false;plane.brakeHold=false;plane.vel.set(0,0,0);
+  window._groundPushback={
+    tug,towbar,forward,start:plane.pos.clone(),
+    target:plane.pos.subtract(forward.scale(38)),elapsed:0,duration:9
+  };
+  if(window._skyAtc)window._skyAtc.phase='pushed';
+  showMsg('PUSHBACK APPROVED · TUG CONNECTED',3500);
+  return 'Pushback tug connected. Aircraft moving to the taxi lane.';
+}
+
+function requestGroundService(kind){
+  const stand=window.apGeo&&window.apGeo.gateStand;
+  if(!stand||!isAircraftAtGate())
+    return 'Ground services are available only while stopped at a gate.';
+  if(kind==='pushback')return startPushback();
+  if(!['gpu','fuel','catering'].includes(kind))return 'Unknown ground service requested.';
+  if(kind==='gpu'&&AIRSYS.electrical.extPower){
+    AIRSYS.electrical.extPower=false;AIRSYS.electrical.towingPower=false;
+    clearGroundServiceVehicles();showMsg('GROUND POWER DISCONNECTED');
+    return 'Ground power disconnected.';
+  }
+  const vehicle=makeGroundVehicle(kind,stand.root);
+  vehicle.position.set(stand.x+14,.08,stand.z-8);
+  vehicle.rotation.y=stand.localYaw||0;
+  window._groundServiceVehicles=window._groundServiceVehicles||[];
+  window._groundServiceVehicles.push(vehicle);
+  if(kind==='gpu'){
+    AIRSYS.electrical.extPower=true;AIRSYS.electrical.towingPower=true;
+    showMsg('GROUND POWER CONNECTED');
+    return 'Ground power connected. Press GPU again to disconnect.';
+  }
+  if(kind==='fuel'){
+    plane.fuel=Math.min(18000,plane.fuel+5000);
+    showMsg('REFUELING COMPLETE · FUEL '+Math.round(plane.fuel)+' KG',3000);
+  }else if(kind==='catering'){
+    showMsg('CATERING TRUCK DISPATCHED',2500);
+  }
+  window.setTimeout(()=>{
+    try{
+      if(vehicle&&!vehicle.isDisposed())vehicle.dispose(false,true);
+      window._groundServiceVehicles=(window._groundServiceVehicles||[]).filter(item=>item!==vehicle);
+    }catch(error){console.warn('Unable to clear completed ground service vehicle',error);}
+  },4500);
+  return kind==='fuel'?'Refueling complete.':'Catering truck dispatched.';
+}
+
 function resetAircraft(lat,lon,elev){
+  if(window._groundPushback){
+    try{window._groundPushback.tug.dispose(false,true);window._groundPushback.towbar.dispose();}catch(e){console.warn('Pushback cleanup failed',e);}
+    window._groundPushback=null;
+  }
+  clearGroundServiceVehicles();
+  setGateServices(null);
   try{window._recReset&&window._recReset();}catch(e){}
   CFG.origin.lat=lat;CFG.origin.lon=lon;
   M_PER_DEG_LAT=111132;M_PER_DEG_LON=111320*Math.cos(lat*Math.PI/180);
@@ -3948,7 +4342,7 @@ function resetAircraft(lat,lon,elev){
   plane.flapVisual=FLAPS[plane.flaps].angle;
   plane.spoilerVisual=0;plane.bellyLanding=false;
   faults.clearAll();
-  fireTimers.L=0;fireTimers.R=0;
+  fireTimers.L=0;fireTimers.R=0;fireTimers.A=0;
   faultT.oil=0;faultT.cab=0;plane._ej=undefined;engFactor.L=1;engFactor.R=1;
   try{if(typeof XF!=='undefined'){XF._v1Said=false;XF.lastAgl=0;XF._prevWarnSet=new Set();XF._prevCautSet=new Set();}}catch(e){}
   try{window._wxShearActive=false;window._reactiveWindshearUntil=0;window._flightAlertState=null;}catch(e){}
@@ -3972,14 +4366,19 @@ function resetAircraft(lat,lon,elev){
       plane.throttle=0;plane.flaps=2;plane.gearDown=true;plane.speed=0;
     } else if(start==='gate'){
       const ap=window.apGeo;
+      const gate=ap&&ap.gateStand;
       const localX=ap&&ap.tx?ap.tx+235:rw.wid/2+320;
       const localZ=ap&&ap.L?-ap.L*.12+165:-rw.len*.12+165;
-      const stand=ap&&ap.root
-        ? BABYLON.Vector3.TransformCoordinates(new BABYLON.Vector3(localX,0,localZ),ap.root.computeWorldMatrix(true))
-        : new BABYLON.Vector3(localX,0,localZ);
+      const stand=gate&&gate.root
+        ? BABYLON.Vector3.TransformCoordinates(new BABYLON.Vector3(gate.x,0,gate.z),gate.root.computeWorldMatrix(true))
+        : ap&&ap.root
+          ? BABYLON.Vector3.TransformCoordinates(new BABYLON.Vector3(localX,0,localZ),ap.root.computeWorldMatrix(true))
+          : new BABYLON.Vector3(localX,0,localZ);
       plane.pos.set(stand.x,surfY+gh,stand.z);
       plane.vel.set(0,0,0);
-      plane.quat=BABYLON.Quaternion.RotationAxis(BABYLON.Vector3.Up(),Math.PI-h);
+      const yaw=gate&&gate.root?gate.root.rotation.y+(gate.localYaw||0):Math.PI-h;
+      plane.quat=BABYLON.Quaternion.RotationAxis(BABYLON.Vector3.Up(),yaw);
+      if(gate)setGateServices(gate);
       plane.throttle=0;plane.flaps=0;plane.gearDown=true;plane.speed=0;
       plane.parkingBrake=true;plane.brakeHold=true;
     } else if(start==='final'){
@@ -4002,42 +4401,48 @@ function resetAircraft(lat,lon,elev){
 
   AP.master=false;AP.apInhibit=false;AP.athr=false;AP.athrArmed=false;AP.hdgMode=false;AP.altMode=false;AP.vsMode=false;AP.spdMode=false;
   ENG.battery=true;ENG.fuelPumps=true;ENG.apuBleed=true;ENG.ignition=false;
+  AIRSYS.air.crossBleed=false;AIRSYS.hydraulic.pressureA=0;AIRSYS.hydraulic.pressureB=0;
   AIRSYS.fuel.leftPump=true;AIRSYS.fuel.rightPump=true;AIRSYS.fuel.centerLeft=false;AIRSYS.fuel.centerRight=false;
   AIRSYS.engine.fuelCutoffLeft=false;AIRSYS.engine.fuelCutoffRight=false;
   window._genL=true;window._genR=true;window._apuGen=true;
   ENG.apu.running=true;ENG.apu.n2=100;ENG.apu.egt=380;ENG.apu.spooling=false;
   ENG.L.n1=22;ENG.L.n2=58;ENG.L.egt=380;ENG.L.ff=600;ENG.L.state='RUNNING';
   ENG.R.n1=22;ENG.R.n2=58;ENG.R.egt=380;ENG.R.ff=600;ENG.R.state='RUNNING';
-  ENG.starting=false;ENG.startTimer=0;ENG.L.n1=ENG.R.n1=22+plane.throttle*78;
+  ENG.starting=false;ENG.startTimer=0;ENG.startTargets=[];ENG.L.n1=ENG.R.n1=22+plane.throttle*78;
   ENG.gateStartStep=start==='gate'?'WAIT_R':'OFF';ENG.gateStarting=null;
   AIRSYS.navigation.irsLeft=start==='gate'?'NAV':'OFF';
   AIRSYS.navigation.irsRight=start==='gate'?'NAV':'OFF';
   AIRSYS.navigation.aligning=start==='gate';AIRSYS.navigation.aligned=false;AIRSYS.navigation.alignElapsed=0;
-  ENG.fireWarning.L=false;ENG.fireWarning.R=false;
+  ENG.fireWarning.L=false;ENG.fireWarning.R=false;ENG.fireWarning.A=false;
   ENG.fireHandlesPulled.L=false;ENG.fireHandlesPulled.R=false;
+  ENG.fireHandlesPulled.A=false;ENG.fireTarget=null;
+  ENG.fireBottles={L:{1:true,2:true},R:{1:true,2:true},A:{1:true,2:true}};
+  fireTimers.L=fireTimers.R=fireTimers.A=0;
   fireHandles.L.pulled=false;fireHandles.R.pulled=false;
   fireHandles.L.pivot.position.y=-.27;fireHandles.R.pivot.position.y=-.27;
   if(start==='gate'){
-    ENG.battery=true;ENG.fuelPumps=true;ENG.apuBleed=false;
+    ENG.battery=false;ENG.fuelPumps=false;ENG.apuBleed=false;
     ENG.apu.running=false;ENG.apu.n2=0;ENG.apu.egt=15;ENG.apu.spooling=false;
     ENG.L.n1=ENG.L.n2=ENG.R.n1=ENG.R.n2=0;
     ENG.L.egt=ENG.R.egt=15;ENG.L.ff=ENG.R.ff=0;
     ENG.L.state=ENG.R.state='OFF';ENG.L.starterTimer=ENG.R.starterTimer=0;
-    AIRSYS.electrical.extPower=true;
-    AIRSYS.fuel.leftPump=true;AIRSYS.fuel.rightPump=false;
+    AIRSYS.electrical.extPower=false;
+    AIRSYS.fuel.leftPump=AIRSYS.fuel.rightPump=false;
     AIRSYS.fuel.centerLeft=AIRSYS.fuel.centerRight=false;syncFuelPumps();
     AIRSYS.engine.fuelCutoffLeft=AIRSYS.engine.fuelCutoffRight=true;
     AIRSYS.hydraulic.systemAElectric=AIRSYS.hydraulic.systemBElectric=false;
-    AIRSYS.air.packLeft=AIRSYS.air.packRight=true;
+    AIRSYS.air.crossBleed=false;
+    AIRSYS.air.packLeft=AIRSYS.air.packRight=false;
     AIRSYS.antiIce.windowLeft=AIRSYS.antiIce.windowRight=false;
     AIRSYS.cabin.beltMode='AUTO';AIRSYS.cabin.emergencyLights='ARMED';
-    AIRSYS.lights.beacon=false;window._navOn=true;window._strobeOn=false;
-    window._genL=true;window._genR=true;window._apuGen=true;
+    AIRSYS.lights.beacon=false;window._navOn=false;window._strobeOn=false;
+    window._genL=false;window._genR=false;window._apuGen=false;
   }
   try{
-    for(const k of ['L','R']){
+    for(const k of ['L','R','A']){
       if(firePS[k]&&firePS[k].isStarted())firePS[k].stop();
       if(smokePS[k]&&smokePS[k].isStarted())smokePS[k].stop();
+      if(emberPS[k]&&emberPS[k].isStarted())emberPS[k].stop();
     }
     if(sparksPS&&sparksPS.isStarted())sparksPS.stop();
   }catch(e){}
@@ -4049,52 +4454,273 @@ function resetAircraft(lat,lon,elev){
   camState.transitionTimer=0;camState.shake=0;
 }
 
-function toggleFireHandle(key){
+function fireFaultActive(key){
+  return faults.has(key==='A'?'APU_FIRE':'ENG_FIRE_'+key)||ENG.fireWarning[key];
+}
+function pullFireHandle(key){
+  if(!['L','R','A'].includes(key))return;
   if(ENG.fireHandlesPulled[key]){
+    if(fireFaultActive(key)){showMsg('FIRE HANDLE PULLED · PRESS DISCH 1 OR DISCH 2',2500);return;}
     ENG.fireHandlesPulled[key]=false;
-    fireHandles[key].pulled=false;
-    fireHandles[key].pivot.position.y=-.27;
-    showMsg('ENG '+key+' FIRE HANDLE RESET');
+    if(fireHandles[key]){fireHandles[key].pulled=false;fireHandles[key].pivot.position.y=-.27;}
+    if(ENG.fireTarget===key)ENG.fireTarget=null;
+    showMsg((key==='A'?'APU':'ENG '+(key==='L'?'1':'2'))+' FIRE HANDLE RESET');
+    return;
+  }
+  ENG.fireHandlesPulled[key]=true;ENG.fireTarget=key;
+  if(fireHandles[key]){fireHandles[key].pulled=true;fireHandles[key].pivot.position.y=-.18;}
+  if(key==='A'){
+    ENG.apuBleed=false;ENG.apu.running=false;ENG.apu.spooling=false;ENG.apu.n2=0;ENG.apu.egt=15;window._apuGen=false;
   }else{
-    ENG.fireHandlesPulled[key]=true;
-    fireHandles[key].pulled=true;
-    fireHandles[key].pivot.position.y=-.24;
-    showMsg('ENG '+key+' FIRE BOTTLE DISCHARGED');
-    extinguishFire(key);
-    ENG.fireWarning[key]=false;
-    setTimeout(()=>{
-      ENG[key].state='SHUTDOWN';
-      ENG[key].n1=0;ENG[key].n2=0;ENG[key].egt=15;ENG[key].ff=0;
-    },2000);
+    AIRSYS.engine[key==='L'?'fuelCutoffLeft':'fuelCutoffRight']=true;
+    AIRSYS.air[key==='L'?'packLeft':'packRight']=false;
+    ENG[key].state='SHUTDOWN';
+  }
+  showMsg((key==='A'?'APU':'ENG '+(key==='L'?'1':'2'))+' FIRE HANDLE PULLED · FUEL / BLEED ISOLATED');
+}
+function toggleFireHandle(key){pullFireHandle(key);}
+function dischargeFireBottle(bottle){
+  const key=ENG.fireTarget;
+  if(!key||!ENG.fireHandlesPulled[key]){showMsg('PULL THE FIRE HANDLE BEFORE DISCHARGING',2500);return;}
+  if(!fireFaultActive(key)){showMsg('NO ACTIVE FIRE FOR SELECTED HANDLE',2000);return;}
+  const bottleKey=String(bottle);
+  if(!ENG.fireBottles[key]||!ENG.fireBottles[key][bottleKey]){showMsg('FIRE BOTTLE '+bottle+' ALREADY DISCHARGED',2200);return;}
+  ENG.fireBottles[key][bottleKey]=false;
+  extinguishFire(key);
+  if(key!=='A'){
+    AIRSYS.engine[key==='L'?'fuelCutoffLeft':'fuelCutoffRight']=true;
+    AIRSYS.air[key==='L'?'packLeft':'packRight']=false;
+    ENG[key].state='SHUTDOWN';
+  }else{
+    ENG.apuBleed=false;ENG.apu.running=false;ENG.apu.spooling=false;ENG.apu.n2=0;ENG.apu.egt=15;window._apuGen=false;
+  }
+  showMsg((key==='A'?'APU':'ENG '+(key==='L'?'1':'2'))+' FIRE EXTINGUISHED · BOTTLE '+bottle+' DISCHARGED',3000);
+}
+function toggleAPUBleed(){
+  if(ENG.apuBleed){ENG.apuBleed=false;showMsg('APU BLEED OFF');return;}
+  if(!ENG.apu.running){showMsg('APU BLEED INHIBITED · APU NOT RUNNING',2500);return;}
+  ENG.apuBleed=true;showMsg('APU BLEED ON');
+}
+function setSeatbeltMode(mode){
+  if(!['AUTO','ON','OFF'].includes(mode)){showMsg('INVALID SEAT BELT SIGN MODE',2500);return;}
+  if(AIRSYS.cabin.beltMode===mode)return;
+  AIRSYS.cabin.beltMode=mode;
+  if(typeof window.playCabinChime==='function')window.playCabinChime();
+  showMsg('SEAT BELT SIGN '+mode);
+}
+function cycleSeatbeltMode(){
+  const modes=['AUTO','ON','OFF'];
+  setSeatbeltMode(modes[(modes.indexOf(AIRSYS.cabin.beltMode)+1)%modes.length]);
+}
+function hasStartAir(side){
+  const other=side==='L'?'R':'L';
+  return (ENG.apu.running&&ENG.apuBleed)||
+    (AIRSYS.air.crossBleed&&ENG[other].state==='RUNNING');
+}
+function playEngineStartCue(){
+  if(typeof playSfx==='function'){
+    playSfx('STRTUP.wav',()=>showMsg('ENGINE START AUDIO UNAVAILABLE · CHECK SOUND SETTINGS',3500),{priority:6});
   }
 }
-
 function startEngines(){
   if(currentLocation.start==='gate'&&ENG.gateStartStep!=='OFF'){
     if(ENG.starting){showMsg('ENGINE START IN PROGRESS');return;}
     const side=ENG.gateStartStep==='WAIT_R'?'R':ENG.gateStartStep==='WAIT_L'?'L':null;
     if(!side){showMsg('GATE ENGINE STARTUP COMPLETE');return;}
     if(!electricalPower()){showMsg('ENGINE START INHIBITED · NO ELECTRICAL POWER',2500);return;}
-    if(!ENG.apu.running||!ENG.apuBleed){showMsg('ENGINE START INHIBITED · APU BLEED REQUIRED',2500);return;}
+    if(!hasStartAir(side)){showMsg('ENGINE START INHIBITED · APU OR CROSS-BLEED AIR REQUIRED',2500);return;}
+    if(!ENG.fuelPumps){showMsg('ENGINE START INHIBITED · FUEL PUMPS OFF',2500);return;}
+    setGateServices(null);
+    AIRSYS.electrical.extPower=false;AIRSYS.electrical.towingPower=false;
+    clearGroundServiceVehicles();
+    playEngineStartCue();
     AIRSYS.fuel.leftPump=AIRSYS.fuel.rightPump=AIRSYS.fuel.centerLeft=AIRSYS.fuel.centerRight=true;
     syncFuelPumps();
-    AIRSYS.hydraulic.systemAElectric=AIRSYS.hydraulic.systemBElectric=true;
     AIRSYS.cabin.beltMode='ON';AIRSYS.lights.beacon=true;
     AIRSYS.air.packLeft=AIRSYS.air.packRight=false;
     ENG.starting=true;ENG.gateStarting=side;ENG.startTimer=0;
+    ENG.startTargets=[side];
     ENG[side].state='STARTING';ENG[side].starterTimer=0;
     showMsg('ENG '+(side==='R'?'2':'1')+' START · MONITOR N2');
     return;
   }
   if(ENG.starting)return;
-  if(ENG.L.state==='RUNNING'&&ENG.R.state==='RUNNING'){showMsg('ENGINES ALREADY RUNNING');return;}
+  const targets=['L','R'].filter(side=>ENG[side].state!=='RUNNING'&&ENG[side].state!=='STARTING');
+  if(!targets.length){showMsg('ENGINES ALREADY RUNNING');return;}
   if(!electricalPower()){showMsg('ENGINE START INHIBITED · NO ELECTRICAL POWER',2500);return;}
   if(!ENG.fuelPumps){showMsg('ENGINE START INHIBITED · FUEL PUMPS OFF',2500);return;}
-  if(AIRSYS.engine.fuelCutoffLeft||AIRSYS.engine.fuelCutoffRight){showMsg('ENGINE START INHIBITED · FUEL CUTOFF',2500);return;}
+  if(targets.some(side=>AIRSYS.engine[side==='L'?'fuelCutoffLeft':'fuelCutoffRight'])){
+    showMsg('ENGINE START INHIBITED · FUEL CUTOFF',2500);return;
+  }
+  if(targets.some(side=>!hasStartAir(side))){
+    showMsg('ENGINE START INHIBITED · APU BLEED OR RUNNING ENGINE WITH CROSS-BLEED REQUIRED',3000);return;
+  }
+  playEngineStartCue();
   ENG.starting=true;ENG.startTimer=0;
+  ENG.startTargets=targets;
   showMsg('ENGINE START SEQUENCE');
-  ENG.L.state='STARTING';ENG.L.starterTimer=0;
-  ENG.R.state='PENDING';
+  ENG[targets[0]].state='STARTING';ENG[targets[0]].starterTimer=0;
+  if(targets[1])ENG[targets[1]].state='PENDING';
+}
+
+window._skyCockpitControls={
+  getState(){
+    return{
+      battery:ENG.battery,
+      fuelPumps:ENG.fuelPumps,
+      apuRunning:ENG.apu.running,
+      apuSpooling:ENG.apu.spooling,
+      apuBleed:ENG.apuBleed,
+      powered:electricalPower(),
+      mainPowered:mainElectricalPower(),
+      externalPower:AIRSYS.electrical.extPower,
+      atGate:isAircraftAtGate(),
+      pushingBack:!!window._groundPushback,
+      fuel:plane.fuel,
+      crossBleed:AIRSYS.air.crossBleed,
+      start:currentLocation.start,
+      starting:ENG.starting,
+      gateStartStep:ENG.gateStartStep,
+      leftEngine:ENG.L.state,
+      rightEngine:ENG.R.state,
+      seatbeltMode:AIRSYS.cabin.beltMode,
+      seatbeltSignOn:!!window._belts,
+      fireLeft:ENG.fireWarning.L,
+      fireRight:ENG.fireWarning.R,
+      fireApu:ENG.fireWarning.A,
+      fireHandleLeft:ENG.fireHandlesPulled.L,
+      fireHandleRight:ENG.fireHandlesPulled.R,
+      fireHandleApu:ENG.fireHandlesPulled.A,
+      fireTarget:ENG.fireTarget,
+      fireActive:ENG.fireTarget?fireFaultActive(ENG.fireTarget):false,
+      bottle1:ENG.fireTarget?ENG.fireBottles[ENG.fireTarget][1]:false,
+      bottle2:ENG.fireTarget?ENG.fireBottles[ENG.fireTarget][2]:false
+    };
+  },
+  toggleBattery(){
+    ENG.battery=!ENG.battery;
+    say('BATTERY '+(ENG.battery?'ON':'OFF'));
+  },
+  toggleFuelPumps(){
+    const on=!ENG.fuelPumps;
+    AIRSYS.fuel.leftPump=AIRSYS.fuel.rightPump=on;
+    AIRSYS.fuel.centerLeft=AIRSYS.fuel.centerRight=on;
+    syncFuelPumps();
+    say('ALL FUEL PUMPS '+(on?'ON':'OFF'));
+  },
+  toggleAPU,
+  toggleAPUBleed,
+  setSeatbeltMode,
+  cycleSeatbeltMode,
+  playCabinChime(){if(typeof window.playCabinChime==='function')window.playCabinChime();},
+  toggleCrossBleed(){
+    AIRSYS.air.crossBleed=!AIRSYS.air.crossBleed;
+    say('CROSS-BLEED '+(AIRSYS.air.crossBleed?'OPEN':'CLOSED'));
+  },
+  requestGroundService,
+  startEngines,
+  pullFireHandle,
+  dischargeFireBottle
+};
+
+function updateHydraulicPressures(dt){
+  const pumpPressure=side=>{
+    const electric=AIRSYS.hydraulic[side==='L'?'systemAElectric':'systemBElectric'];
+    const engine=ENG[side];
+    if(electric||engine.state==='RUNNING')return 3000;
+    if(engine.state==='STARTING')return Math.max(0,Math.min(3000,(engine.n2-20)*100));
+    return 0;
+  };
+  let a=pumpPressure('L'),b=pumpPressure('R');
+  if(faults.has('HYD_LOSS'))b=0;
+  if(faults.has('HYD_TOTAL'))a=b=0;
+  const blend=Math.min(1,Math.max(0,dt)*3);
+  const hyd=AIRSYS.hydraulic;
+  hyd.pressureA=(Number.isFinite(hyd.pressureA)?hyd.pressureA:0)+(a-(Number.isFinite(hyd.pressureA)?hyd.pressureA:0))*blend;
+  hyd.pressureB=(Number.isFinite(hyd.pressureB)?hyd.pressureB:0)+(b-(Number.isFinite(hyd.pressureB)?hyd.pressureB:0))*blend;
+  window._hydraulicPressure={A:Math.round(hyd.pressureA),B:Math.round(hyd.pressureB)};
+}
+
+const PTU_AUDIO=(()=>{
+  const source='assets/airbus-ptu-sound.mp3';
+  let active=false,media=null,ctx=null,cycleTimer=null,token=0,synth=false,warned=false;
+  const volume=()=>Math.max(0,Math.min(1,typeof masterVol==='number'?masterVol:.6));
+  function stopSynth(){
+    if(cycleTimer){clearInterval(cycleTimer);cycleTimer=null;}
+    synth=false;
+  }
+  function startSynth(id){
+    if(!active||id!==token||synth)return;
+    try{
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC)throw new Error('Web Audio is unavailable');
+      ctx=ctx||new AC();
+      const begin=()=>{
+        if(!active||id!==token)return;
+        synth=true;
+        const bark=(at,base)=>{
+          const filter=ctx.createBiquadFilter(),gain=ctx.createGain(),osc=ctx.createOscillator();
+          filter.type='bandpass';filter.frequency.setValueAtTime(620,at);filter.Q.setValueAtTime(1.25,at);
+          gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(Math.max(.0002,.10*volume()),at+.025);
+          gain.gain.exponentialRampToValueAtTime(.0001,at+.18);
+          osc.type='sawtooth';osc.frequency.setValueAtTime(base,at);osc.frequency.exponentialRampToValueAtTime(base*1.55,at+.075);
+          osc.frequency.exponentialRampToValueAtTime(base*.72,at+.17);
+          osc.connect(filter);filter.connect(gain);gain.connect(ctx.destination);
+          osc.start(at);osc.stop(at+.19);
+          osc.onended=()=>{osc.disconnect();filter.disconnect();gain.disconnect();};
+        };
+        const playPair=()=>{
+          if(!active||id!==token)return;
+          const now=ctx.currentTime;
+          bark(now,118);bark(now+.22,142);
+        };
+        playPair();cycleTimer=setInterval(playPair,1050);
+      };
+      if(ctx.state==='suspended')ctx.resume().then(begin).catch(()=>{});
+      else begin();
+    }catch(error){
+      if(!warned){warned=true;console.warn('PTU audio fallback unavailable',error);}
+    }
+  }
+  function start(){
+    if(active)return;
+    active=true;const id=++token;
+    try{
+      media=new Audio(new URL(source,document.baseURI).href);
+      media.loop=true;media.preload='auto';media.volume=volume();
+      media.onerror=()=>{
+        if(id!==token||!active)return;
+        if(!warned){warned=true;console.warn('PTU file unavailable; using synthesized PTU sound:',source);}
+        startSynth(id);
+      };
+      const attempt=media.play();
+      if(attempt&&attempt.catch)attempt.catch(()=>startSynth(id));
+    }catch(error){
+      if(!warned){warned=true;console.warn('PTU audio file could not be loaded; using synthesized PTU sound',error);}
+      startSynth(id);
+    }
+  }
+  function stop(){
+    active=false;token++;stopSynth();
+    if(media){media.onerror=null;media.pause();media.currentTime=0;media=null;}
+  }
+  function syncVolume(){
+    if(media)media.volume=volume();
+  }
+  return{start,stop,syncVolume,isActive:()=>active};
+})();
+
+function updatePTUSound(){
+  const hyd=AIRSYS.hydraulic,delta=Math.abs((hyd.pressureA||0)-(hyd.pressureB||0));
+  const left=ENG.L.state==='RUNNING',right=ENG.R.state==='RUNNING';
+  const taxiing=plane.onGround&&Math.hypot(plane.vel.x,plane.vel.z)>1;
+  const singleEngineTaxi=taxiing&&(left!==right);
+  const startDifferential=ENG.starting&&delta>500;
+  const hydraulicFault=faults.has('HYD_LOSS')||faults.has('HYD_TOTAL');
+  const active=singleEngineTaxi||startDifferential||hydraulicFault;
+  if(active)PTU_AUDIO.start();else PTU_AUDIO.stop();
+  PTU_AUDIO.syncVolume();
+  window._ptuStatus={active,pressureA:Math.round(hyd.pressureA||0),pressureB:Math.round(hyd.pressureB||0)};
 }
 
 function updateEngines(dt){
@@ -4108,8 +4734,11 @@ function updateEngines(dt){
   if(ENG.starting){
     if(!ENG.gateStarting){
       ENG.startTimer+=dt;
-      if(ENG.startTimer>12&&ENG.R.state==='PENDING'){ENG.R.state='STARTING';ENG.R.starterTimer=0;}
-      if(ENG.L.state==='RUNNING'&&ENG.R.state==='RUNNING'){ENG.starting=false;showMsg('STARTUP COMPLETE');}
+      const second=ENG.startTargets[1];
+      if(ENG.startTimer>12&&second&&ENG[second].state==='PENDING'){ENG[second].state='STARTING';ENG[second].starterTimer=0;}
+      if(ENG.startTargets.length&&ENG.startTargets.every(side=>ENG[side].state==='RUNNING')){
+        ENG.starting=false;ENG.startTargets=[];showMsg('STARTUP COMPLETE');
+      }
     }
   }
   for(const key of ['L','R']){
@@ -4120,7 +4749,10 @@ function updateEngines(dt){
       else if(t<4){e.n2=25+10*((t-2)/2);e.egt=15+400*((t-2)/2);e.n1=5*((t-2)/2);e.ff=200*((t-2)/2);}
       else if(t<9){const p=(t-4)/5;e.n2=35+23*p;e.egt=415-30*p;e.n1=5+17*p;e.ff=200+400*p;}
       else if(t<12){const p=(t-9)/3;e.n2=58;e.egt=385-5*p;e.n1=22;e.ff=600;}
-      else{e.state='RUNNING';e.n2=58;e.egt=380;e.n1=22;e.ff=600;}
+      else{
+        e.state='RUNNING';e.n2=58;e.egt=380;e.n1=22;e.ff=600;
+        if(key==='L')window._genL=true;else window._genR=true;
+      }
       if(currentLocation.start==='gate'&&ENG.gateStarting===key&&e.n2>=20){
         AIRSYS.engine[key==='L'?'fuelCutoffLeft':'fuelCutoffRight']=false;
       }
@@ -4153,16 +4785,17 @@ function updateEngines(dt){
     }
   }
   if(ENG.apu.spooling){
-    ENG.apu.n2+=dt*(currentLocation.start==='gate'?100/60:12);
+    ENG.apu.n2+=dt*8;
     ENG.apu.egt=Math.min(500,ENG.apu.egt+dt*80);
     if(ENG.apu.n2>=100){
       ENG.apu.n2=100;ENG.apu.running=true;ENG.apu.spooling=false;ENG.apu.egt=380;
-      if(currentLocation.start==='gate'){
-        window._apuGen=true;ENG.apuBleed=true;AIRSYS.electrical.extPower=false;
-        showMsg('APU RUNNING · GENERATORS ON · EXT POWER OFF · APU BLEED ON',4000);
-      }
+      window._apuGen=true;ENG.apuBleed=true;
+      if(currentLocation.start==='gate')AIRSYS.electrical.extPower=false;
+      showMsg('APU RUNNING · GENERATOR ONLINE · APU BLEED ON',4000);
     }
   }
+  updateHydraulicPressures(dt);
+  updatePTUSound();
 }
 
 function updateControlAnimation(dt){
@@ -4277,9 +4910,11 @@ function updateSurfaceVisuals(dt=1/60){
 const keys=Object.create(null);
 const input={pitch:0,roll:0,yaw:0};
 let camMode=0;
-const CAM_NAMES=['CHASE','COCKPIT','ORBIT','TOWER','FLYBY','WING','CINEMA'];
+const CAM_NAMES=['CHASE','COCKPIT','ORBIT','TOWER','FLYBY','WING','CINEMA','FREE'];
+const freeCameraState={yaw:0,pitch:0};
 
 function setCamMode(m){
+  const wasFree=camMode===7;
   camMode=m;
   window._simCamMode=m; // expose for external features
   updateChips();
@@ -4294,8 +4929,17 @@ function setCamMode(m){
   if(camMode===3)camState.towerPos=null;
   if(camMode===4)camState.flybyVantage=null;
   if(camMode===6)camState.cinemaTimer=6;
-  startCamTransition();
-  showMsg('CAM · '+CAM_NAMES[camMode]);
+  if(camMode===7){
+    if(!wasFree){
+      const direction=camera.getDirection(BABYLON.Axis.Z).normalize();
+      freeCameraState.yaw=Math.atan2(direction.x,direction.z);
+      freeCameraState.pitch=-Math.asin(BABYLON.Scalar.Clamp(direction.y,-1,1));
+      camState.baseQ=camera.rotationQuaternion.clone();
+      lookYaw=0;lookPitch=0;
+    }
+    camState.transitionTimer=0;
+  }else startCamTransition();
+  showMsg(camMode===7?'FREE CAM · WASD move · Q/E up/down · drag to look · Shift faster / Ctrl slower':'CAM · '+CAM_NAMES[camMode],camMode===7?4200:2000);
 }
 
 window.addEventListener('keydown',e=>{
@@ -4307,12 +4951,14 @@ window.addEventListener('keydown',e=>{
   if(e.code==='F5'){e.preventDefault();faults.inject('ADC_FAULT');return;}
   if(e.code==='F6'){e.preventDefault();faults.inject('FUEL_LEAK');return;}
   if(e.code==='F7'){e.preventDefault();faults.inject('GEAR_FAULT');return;}
+  if(e.code==='F9'){e.preventDefault();triggerFire('A');return;}
   if(e.code==='F8'){e.preventDefault();faults.clearAll();
-    ENG.fireWarning.L=false;ENG.fireWarning.R=false;
-    fireTimers.L=0;fireTimers.R=0;
+    ENG.fireWarning.L=false;ENG.fireWarning.R=false;ENG.fireWarning.A=false;
+    fireTimers.L=0;fireTimers.R=0;fireTimers.A=0;
     showMsg('ALL FAULTS CLEARED',2000);return;}
   if(keys[e.code])return;keys[e.code]=true;
   if(e.code==='KeyC'||e.code==='KeyV')setCamMode((camMode+1)%CAM_NAMES.length);
+  if(e.code==='Digit7'&&!/INPUT|SELECT|TEXTAREA/.test((e.target||{}).tagName||''))setCamMode(7);
   if(e.code==='KeyX'){const h=document.body.classList.toggle('pfd-hidden');showMsg('PFD '+(h?'HIDDEN':'SHOWN'),1200);}
   if(e.code==='KeyR')respawn();
   if(e.code==='KeyI')startEngines();
@@ -4377,6 +5023,7 @@ window.addEventListener('mousemove',e=>{
 });
 
 function readInput(dt){
+  if(camMode===7){input.pitch=0;input.roll=0;input.yaw=0;plane.brakeHold=(!!keys.Space||plane.parkingBrake)&&!faults.has('BRAKE_FAIL');return;}
   if(AP.master){input.pitch=0;input.roll=0;input.yaw=0;}
   else{
     let p=0,r=0,y=0;
@@ -4421,6 +5068,27 @@ function physicsStep(dt){
   if(plane.crashed||plane.hold)return;
   if(dt>.05)dt=.05;
   updateEngines(dt);
+  const pushback=window._groundPushback;
+  if(pushback){
+    const previous=plane.pos.clone();
+    pushback.elapsed=Math.min(pushback.duration,pushback.elapsed+dt);
+    const t=pushback.elapsed/pushback.duration,eased=t*t*(3-2*t);
+    plane.pos.copyFrom(BABYLON.Vector3.Lerp(pushback.start,pushback.target,eased));
+    plane.vel.copyFrom(plane.pos.subtract(previous).scale(1/Math.max(dt,.001)));
+    plane.onGround=true;plane.parkingBrake=false;plane.brakeHold=false;
+    pushback.tug.position.copyFrom(plane.pos.add(pushback.forward.scale(25)));
+    pushback.tug.rotation.y=Math.atan2(pushback.forward.x,pushback.forward.z);
+    pushback.towbar=BABYLON.MeshBuilder.CreateLines('pushbackTowbar',{
+      points:[plane.pos.add(pushback.forward.scale(19)),plane.pos.add(pushback.forward.scale(22.5))],
+      instance:pushback.towbar
+    });
+    if(t>=1){
+      pushback.tug.dispose(false,true);pushback.towbar.dispose();window._groundPushback=null;
+      plane.vel.set(0,0,0);plane.parkingBrake=true;plane.brakeHold=true;
+      showMsg('PUSHBACK COMPLETE · READY TO TAXI',3500);
+    }
+    return;
+  }
   updateAutopilot(dt);
   updateControlAnimation(dt);
 
@@ -4882,7 +5550,7 @@ function physicsStep(dt){
     if(navRHalo){navRHalo.setEnabled(extVis&&navVis);navRHalo.scaling.setAll(nightMode?2.0:1.25);}
     if(taxiHalo)taxiHalo.setEnabled(extVis&&landingOn&&plane.gearPos>.4&&(nightMode||plane.onGround));
     _taxiLampMat.emissiveColor.setAll(landingOn&&plane.gearPos>.4?1.3:.02);
-    const tailEm=nightMode?.38:(currentTOD==='golden'?.10:0);
+    const tailEm=nightMode?.38:((currentTOD==='golden'||(isSolarTOD()&&autoTwilight>.45))?.10:0);
     if(M.tail&&M.tail.emissiveTexture)M.tail.emissiveColor.set(tailEm,tailEm,tailEm*1.08);
     if(M.otherTail&&M.otherTail.emissiveColor)M.otherTail.emissiveColor.set(tailEm*.28,tailEm*.28,tailEm*.32);
   }catch(e){}
@@ -5098,8 +5766,15 @@ function computeCamTarget(dt,out){
 }
 let lookYaw=0,lookPitch=0,_drag=null;
 canvas.addEventListener('pointerdown',e=>{_drag={x:e.clientX,y:e.clientY};try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
-canvas.addEventListener('pointermove',e=>{if(!_drag)return;lookYaw-=(e.clientX-_drag.x)*.005;lookPitch-=(e.clientY-_drag.y)*.005;
-  lookYaw=((lookYaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;lookPitch=Math.max(-1.3,Math.min(1.3,lookPitch));_drag={x:e.clientX,y:e.clientY};});
+canvas.addEventListener('pointermove',e=>{if(!_drag)return;const dx=e.clientX-_drag.x,dy=e.clientY-_drag.y;
+  if(camMode===7){
+    freeCameraState.yaw-=dx*.004;
+    freeCameraState.pitch=BABYLON.Scalar.Clamp(freeCameraState.pitch+dy*.004,-1.45,1.45);
+  }else{
+    lookYaw-=dx*.005;lookPitch-=dy*.005;
+    lookYaw=((lookYaw+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;lookPitch=Math.max(-1.3,Math.min(1.3,lookPitch));
+  }
+  _drag={x:e.clientX,y:e.clientY};});
 ['pointerup','pointercancel'].forEach(t=>canvas.addEventListener(t,()=>{_drag=null;}));
 canvas.addEventListener('dblclick',()=>{lookYaw=0;lookPitch=0;});
 /* Camera zoom: scroll to narrow/widen FOV in any view (cockpit included). Kept as a
@@ -5137,6 +5812,30 @@ function updateCamera(dt){
       camera.rotationQuaternion=(camState.baseQ||camera.rotationQuaternion).clone();
       if(skybox)skybox.position.copyFrom(camera.position);
     }catch(e){}
+    _fovBase=camera.fov;camera.fov=BABYLON.Scalar.Clamp(_fovBase*camZoom,.08,2.5);
+    return;
+  }
+  if(camMode===7){
+    camera.rotationQuaternion.copyFrom(BABYLON.Quaternion.RotationYawPitchRoll(freeCameraState.yaw,freeCameraState.pitch,0));
+    camState.baseQ=camera.rotationQuaternion.clone();
+    const focused=document.activeElement,typing=focused&&/INPUT|SELECT|TEXTAREA/.test(focused.tagName||'');
+    const move=new BABYLON.Vector3();
+    if(!typing){
+      const forward=camera.getDirection(BABYLON.Axis.Z),right=camera.getDirection(BABYLON.Axis.X);
+      if(keys.KeyW)move.addInPlace(forward);
+      if(keys.KeyS)move.subtractInPlace(forward);
+      if(keys.KeyD)move.addInPlace(right);
+      if(keys.KeyA)move.subtractInPlace(right);
+      if(keys.KeyE)move.y+=1;
+      if(keys.KeyQ)move.y-=1;
+    }
+    if(move.lengthSquared()>1)move.normalize();
+    const fast=keys.ShiftLeft||keys.ShiftRight,slow=keys.ControlLeft||keys.ControlRight;
+    const speedScale=fast ? 3 : (slow ? .25 : 1);
+    camera.position.addInPlace(move.scale(dt*35*speedScale));
+    const ground=sampleSurface(camera.position.x,camera.position.z);
+    if(camera.position.y<ground+1.5)camera.position.y=ground+1.5;
+    if(skybox)skybox.position.copyFrom(camera.position);
     _fovBase=camera.fov;camera.fov=BABYLON.Scalar.Clamp(_fovBase*camZoom,.08,2.5);
     return;
   }
@@ -5919,14 +6618,13 @@ function drawScreens(hdg,pitch,bank){
     }catch(e){if(!_screenRenderWarned){_screenRenderWarned=true;console.warn('[instruments] classic display render failed',e);}}
     return;
   }
-  if(!electricalPower()){
+  if(!mainElectricalPower()){
     if(now-_lastScreenPower<700)return;
     _lastScreenPower=now;
     try{
       for(const d of Object.values(displays)){
         const c=d.getContext(),cv=c.canvas;c.fillStyle='#000';c.fillRect(0,0,cv.width,cv.height);
-        c.fillStyle='#555';c.font='bold '+Math.round(cv.height*.045)+'px monospace';c.textAlign='center';
-        c.fillText('DISPLAY POWER OFF',cv.width/2,cv.height/2);d.update(true);
+        d.update(true);
       }
     }catch(e){if(!_screenRenderWarned){_screenRenderWarned=true;console.warn('[instruments] power-off display render failed',e);}}
     return;
@@ -6948,7 +7646,7 @@ function createWater(){
   waterMesh.material=m;
 }
 function makeCloudTex(seed,softness){
-  const S=256;
+  const S=384;
   const dt=new BABYLON.DynamicTexture('clT'+seed,{width:S,height:S},scene,true);
   const ctx=dt.getContext();
   const id=ctx.createImageData(S,S);
@@ -6959,13 +7657,15 @@ function makeCloudTex(seed,softness){
     return(a*(1-u)+b*u)*(1-v)+(c2*(1-u)+d*u)*v;};
   const fbm=(x,y)=>{let v=0,a=.5,f=1;for(let o=0;o<6;o++){v+=a*vn(x*f,y*f);f*=2.03;a*=.5;}return v;};
   for(let y=0;y<S;y++)for(let x=0;x<S;x++){
-    const n=fbm(x/(38*softness),y/(38*softness));
+    const broad=fbm(x/(44*softness),y/(44*softness));
+    const detail=vn(x/(12*softness),y/(12*softness));
+    const n=broad*.82+detail*.18;
     const dx=(x/S-.5)*2,dy=(y/S-.5)*2,rad=Math.sqrt(dx*dx+dy*dy);
     const fall=Math.max(0,1-rad*rad*1.05);
-    let a=(n-.42)*3.1;a=Math.max(0,Math.min(1,a))*fall;a=a*a*(3-2*a);
+    let a=(n-.43)*3.7;a=Math.max(0,Math.min(1,a))*fall;a=a*a*(3-2*a);
     const warm=Math.min(1,Math.max(0,(n-.55)*3));
-    const sh=225+30*n;
-    const r=Math.min(255,sh+warm*25);const g=Math.min(255,sh+warm*15);const b=Math.min(255,sh+5+warm*8);
+    const underside=.88+.16*(1-y/S),sh=205+45*n;
+    const r=Math.min(255,(sh+warm*30)*underside);const g=Math.min(255,(sh+warm*19)*underside);const b=Math.min(255,(sh+8+warm*12)*underside);
     const o=(y*S+x)*4;
     id.data[o]=r;id.data[o+1]=g;id.data[o+2]=b;id.data[o+3]=Math.floor(a*255);
   }
@@ -6983,7 +7683,8 @@ function createClouds(){
   const layers=[
     {count:16,minY:2400,maxY:3400,minSize:2600,maxSize:5400,tex:texA},
     {count:14,minY:3600,maxY:5000,minSize:3300,maxSize:6700,tex:texB},
-    {count:10,minY:5600,maxY:7600,minSize:4000,maxSize:8200,tex:texC}
+    {count:10,minY:5600,maxY:7600,minSize:4000,maxSize:8200,tex:texC},
+    {count:10,minY:8200,maxY:10800,minSize:5200,maxSize:9800,tex:makeCloudTex(31,.78)}
   ];
   for(let L=0;L<layers.length;L++){
     const cfg=layers[L];
@@ -7015,12 +7716,19 @@ function createClouds(){
 }
 function applyCloudTint(){
   const b=currentWeather.cloudB;
-  const nightScale=currentTOD==='night'?.28:(currentTOD==='dusk'?.52:1);
+  const nightScale=isSolarTOD()?.28+.72*autoDaylight:(currentTOD==='night'?.28:(currentTOD==='dusk'?.52:1));
+  const rainShade=currentWeather.rain>=2?.72:currentWeather.rain>=1?.86:1;
+  const fogLift=currentWeather.name==='FOG'?1.08:1;
+  const duskWarm=isSolarTOD()?autoTwilight:(currentTOD==='dusk'?1:0);
   for(const c of cloudMaterials){
-    c.mat.diffuseColor=new BABYLON.Color3(.7*b,.7*b,.75*b);
-    c.mat.emissiveColor=new BABYLON.Color3(b*nightScale,b*nightScale,b*nightScale);
+    c.mat.diffuseColor=new BABYLON.Color3(.72*b*rainShade,.75*b*rainShade,.82*b*rainShade);
+    c.mat.emissiveColor=new BABYLON.Color3(
+      Math.min(1,b*nightScale*rainShade*fogLift*(1+.12*duskWarm)),
+      Math.min(1,b*nightScale*rainShade*fogLift*(1+.04*duskWarm)),
+      Math.min(1,b*nightScale*rainShade*fogLift*(1-.08*duskWarm))
+    );
   }
-  const qualityCounts=[12,22,32,40];
+  const qualityCounts=[14,26,38,50];
   const weatherScale=Math.max(.2,Math.min(1,currentWeather.cloudCount/1.8));
   const visibleCount=Math.ceil(qualityCounts[graphicsQualityLevel]*weatherScale);
   for(const cloud of cloudMeshes)cloud.mesh.setEnabled(cloud.index<visibleCount);
@@ -7093,7 +7801,7 @@ function setupPrecipitation(){
         }else{
           const diffuse=1+Math.min(.12,Number(window._cloudImmersion||0)*.12);
           hemi.intensity=(TOD[currentTOD]||TOD.noon).hemi*currentWeather.hemi*diffuse;
-          if(skyMat)skyMat.luminance=currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)*Math.max(.45,currentWeather.sun+.25);
+          if(skyMat)skyMat.luminance=(isSolarTOD()?.045+.855*autoDaylight:(currentTOD==='night'?.045:(currentTOD==='dusk'?.42:1)))*Math.max(.45,currentWeather.sun+.25);
           if(lightningTimer>=lightningNext){
             lightningTimer=0;lightningFlash=.11+Math.random()*.1;lightningNext=5+Math.random()*11;
             if(window._triggerAtmosLightning)window._triggerAtmosLightning();
@@ -8091,7 +8799,7 @@ const osmTreeMaterials=[
 osmTreeMaterials[0].diffuseColor=new BABYLON.Color3(0.13,0.28,0.12);
 osmTreeMaterials[1].diffuseColor=new BABYLON.Color3(0.24,0.38,0.16);
 setInterval(()=>{
-  const e=currentTOD==='night'?0.92:(currentTOD==='dusk'?0.48:(currentTOD==='golden'?0.16:0.02));
+  const e=isSolarTOD() ? .02+.9*(1-autoDaylight) : (currentTOD==='night'?0.92:(currentTOD==='dusk'?0.48:(currentTOD==='golden'?0.16:0.02)));
   for(const m of Object.values(OSM_FACADE_MATS))m.emissiveColor.set(e,e,e);
 },1500);
 
@@ -9738,7 +10446,13 @@ function parkJet(src,id,parent){
   }catch(e){console.warn('parkJet',id,e);return null;}
 }
 function createRunway(code){
+  if(window._groundPushback){
+    try{window._groundPushback.tug.dispose(false,true);window._groundPushback.towbar.dispose();}catch(e){console.warn('Pushback cleanup failed',e);}
+    window._groundPushback=null;
+  }
+  clearGroundServiceVehicles();
   createRunway_BASE_(code);
+  window._taxiMats=[];
   apNodes.forEach(n=>{try{n.dispose();}catch(e){}});apNodes=[];
   const rw=configureAirportRunways(code);if(!rw)return;
   const h=rw.hdg*Math.PI/180;
@@ -9748,6 +10462,7 @@ function createRunway(code){
   const box=(w,hh,d,x,y,z,m,par)=>{const b=BABYLON.MeshBuilder.CreateBox('apb',{width:w,height:hh,depth:d},scene);b.position.set(x,y+hh/2,z);b.material=m;b.parent=par||root;b.isPickable=false;return b;};
   const asph=mat([.14,.145,.15]),conc=mat([.55,.55,.53]),wall=mat([.82,.83,.85],null,1),glass=mat([.1,.25,.35],[.03,.08,.12],1),roofM=mat([.3,.32,.35]),hang=mat([.6,.62,.65],null,1);
   const tx=W/2+85;
+  let apronConcreteMat=null;
   const yl=mat([.95,.8,.1],[.4,.32,0]);
   const connectors=[-.4,-.15,.15,.4].map(f=>f*L);
   if(!CUST){
@@ -9759,20 +10474,30 @@ function createRunway(code){
   for(let y=64;y<=512;y+=128){tc.beginPath();tc.moveTo(0,y);tc.lineTo(512,y);tc.stroke();}
   for(let i=0;i<22;i++){const x=Math.random()*512,y=Math.random()*512;tc.strokeStyle='rgba(15,16,18,.28)';tc.lineWidth=1+Math.random()*2;
     tc.beginPath();tc.moveTo(x,y);tc.lineTo(x+Math.random()*28-14,y+Math.random()*50);tc.stroke();}
+  for(let i=0;i<20;i++){
+    const x=Math.random()*512,y=Math.random()*512,r=8+Math.random()*25;
+    const oil=tc.createRadialGradient(x,y,1,x,y,r);oil.addColorStop(0,'rgba(8,9,10,.34)');oil.addColorStop(1,'rgba(8,9,10,0)');
+    tc.fillStyle=oil;tc.fillRect(x-r,y-r,r*2,r*2);
+  }
   taxiTex.update(true);taxiTex.wrapU=taxiTex.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;taxiTex.anisotropicFilteringLevel=16;
-  const taxiMat=new BABYLON.StandardMaterial('taxiSurfaceM'+code,scene);taxiMat.diffuseTexture=taxiTex;
-  taxiMat.diffuseColor=new BABYLON.Color3(.88,.89,.9);taxiMat.specularColor=new BABYLON.Color3(.08,.08,.08);taxiMat.specularPower=24;
-  const taxiGround=(name,w,d,x,z)=>{const p=BABYLON.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},scene);
+  const taxiMat=makePavementPBR('taxiSurfaceM'+code,taxiTex,12,12,new BABYLON.Color3(.88,.89,.9));
+  window._taxiMats=window._taxiMats||[];window._taxiMats.push(taxiMat);
+  const concreteTex=makeApronConcreteTexture('airportApronConcreteT'+code);
+  apronConcreteMat=makePavementPBR('airportApronConcreteM'+code,concreteTex,1,1,new BABYLON.Color3(.94,.95,.93));
+  window._taxiMats.push(apronConcreteMat);
+  const taxiGround=(name,w,d,x,z,surfaceMat)=>{const p=BABYLON.MeshBuilder.CreateGround(name,{width:w,height:d,subdivisions:1},scene);
     const uvs=p.getVerticesData(BABYLON.VertexBuffer.UVKind);
     for(let i=0;i<uvs.length;i+=2){uvs[i]*=w/40;uvs[i+1]*=d/40;}
     p.updateVerticesData(BABYLON.VertexBuffer.UVKind,uvs);
-    p.position.set(x,.075,z);p.material=taxiMat;p.parent=root;p.isPickable=false;p.receiveShadows=true;return p;};
+    p.position.set(x,.075,z);p.material=surfaceMat||taxiMat;p.parent=root;p.isPickable=false;p.receiveShadows=true;return p;};
   taxiGround('taxiParallel'+code,24,L*.9,tx,0);
+  taxiGround('taxiApron'+code,260,520,tx+150,tz,apronConcreteMat);
   for(const z of connectors){
     taxiGround('taxiConnector'+code,tx-W/2,24,W/2+(tx-W/2)/2,z);
     box(.45,.025,24,W/2+26,.075,z,yl);
     box(.45,.025,24,W/2+30,.075,z,yl);
     box(tx-W/2,.035,.5,(W/2+tx)/2,.095,z,yl);
+    box(.65,.025,22,W/2+35,.095,z,M.white);
   }
   box(.5,.14,L*.9,tx,-.03,0,yl);
   const grassTex=window._airportGrassTex||(window._airportGrassTex=(()=>{
@@ -9813,12 +10538,8 @@ function createRunway(code){
   }
   }
   const tz=-L*.12,tX=tx+300;
-  window.apGeo={L,W,tx,root};
-  const facade=()=>{const t=new BABYLON.DynamicTexture('facadeT'+Math.random(),{width:512,height:256},scene,true),g=t.getContext();
-    const gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#5f87a3');gr.addColorStop(.55,'#2d4a63');gr.addColorStop(1,'#1d3245');g.fillStyle=gr;g.fillRect(0,0,512,256);
-    for(let i=0;i<9;i++){g.fillStyle='rgba(200,230,255,'+(0.04+Math.random()*.06)+')';g.fillRect(Math.random()*512,0,40+Math.random()*80,256);}
-    g.fillStyle='#c9ced3';for(let x=0;x<=512;x+=32)g.fillRect(x-2,0,4,256);g.fillRect(0,0,512,10);g.fillRect(0,124,512,8);g.fillRect(0,246,512,10);
-    t.update();t.wrapU=t.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;t.anisotropicFilteringLevel=16;return t;};
+  window.apGeo={L,W,tx,root,gateStand:null};
+  const facade=()=>makeTerminalGlassTexture('facadeT'+Math.random());
   const glassF=(us,vs)=>{const m=new BABYLON.StandardMaterial('apGlass'+Math.random(),scene),t=facade();t.uScale=us;t.vScale=vs;m.diffuseTexture=t;
     m.specularColor=new BABYLON.Color3(.85,.9,.95);m.specularPower=110;m.emissiveColor=new BABYLON.Color3(.06,.07,.08);
     if(scene.environmentTexture){m.reflectionTexture=scene.environmentTexture;m.reflectionFresnelParameters=new BABYLON.FresnelParameters();m.reflectionFresnelParameters.bias=.28;m.reflectionFresnelParameters.power=2.2;}return m;};
@@ -9827,7 +10548,17 @@ function createRunway(code){
   if(!CUST){
   box(260,.12,520,tx+150,-.06,tz,mat([.25,.25,.245]));box(14,.14,520,tX+52,-.05,tz,asph);
   const tb=box(60,18,320,tX+10,0,tz,glassF(10,1));
+  const podium=mat([.34,.38,.41]),roofUnit=mat([.31,.35,.38]),roofVent=mat([.52,.56,.58],null,1);
+  box(.75,1.7,318,tX-20.35,0,tz,podium);box(.75,1.7,318,tX+40.35,0,tz,podium);
   box(74,1.2,340,tX+10,18,tz,metal);
+  box(9,.65,306,tX-24.6,14.4,tz,roofM);
+  box(.32,.8,306,tX-29,13.7,tz,metal);
+  for(let i=0;i<6;i++){
+    const z=tz-125+i*50;
+    box(10,2.2,14,tX+22,19.2,z,roofUnit);
+    cylM({height:.18,diameter:2,tessellation:12},tX+22,21.5,z,roofVent);
+    cylM({height:.18,diameter:2,tessellation:12},tX+22,21.5,z+4,roofVent);
+  }
   for(let k=-6;k<=6;k++){const r=cylM({height:74,diameter:3.2,tessellation:10,arc:.5},tX+10,18.4,tz+k*26,metal);r.rotation.z=Math.PI/2;r.rotation.y=0;}
   box(10,.6,300,tX+47,9,tz,metal);for(let k=-7;k<=7;k++)box(.6,9,.6,tX+51,0,tz+k*20,metal);
   const piers=[tz-115,tz+115],pierLen=170,px0=tX-20;
@@ -9846,6 +10577,14 @@ function createRunway(code){
     box(.35,.08,90,g.x,0,g.z+g.side*48,ylw);
     g.n=n;
   });
+  if(gates[6]){
+    const g=gates[6],id=window._activeModelId||'b738',dress=window._DRESS&&window._DRESS[id];
+    const nose=dress&&dress.fus?dress.fus[0].z:20;
+    window.apGeo.gateStand={root,x:g.x,z:g.z+g.side*(nose+18),localYaw:g.side>0?Math.PI:0,gateX:g.x,gateZ:g.z,side:g.side};
+    const pad=BABYLON.MeshBuilder.CreateGround('gateStandPad'+code,{width:104,height:108,subdivisions:1},scene);
+    pad.parent=root;pad.position.set(g.x,.09,g.z+g.side*25);pad.material=apronConcreteMat||taxiMat;pad.isPickable=false;pad.receiveShadows=true;
+    for(const zOff of [-48,48])box(102,.025,.32,g.x,.1,g.z+g.side*25+zOff,ylw);
+  }
   const parkSet=['a350','a320','e190','b777','md83','crj9','b747','dc10','b727','b767','saab340'];
   const airportSeed=Array.from(String(code)).reduce((n,c)=>(n*31+c.charCodeAt(0))>>>0,7);
   const veh=[];
@@ -9893,24 +10632,58 @@ function createRunway(code){
     box(.5,11,56,hx-40.2,0,hz,mat([.38,.42,.46],null,1));}
   {
     const litMats=[];
+    const apronLights=[];
     const tex=(w,h,draw)=>{const t=new BABYLON.DynamicTexture('apT'+Math.random(),{width:w,height:h},scene,true),c=t.getContext();draw(c,w,h);t.update();return t;};
-    const signMat=(txt,bg,fg,w,h)=>{const m=new BABYLON.StandardMaterial('apS'+Math.random(),scene);
-      m.diffuseTexture=tex(w||512,h||128,(c,W2,H2)=>{c.fillStyle=bg;c.fillRect(0,0,W2,H2);c.fillStyle=fg;c.font='bold '+Math.floor(H2*.62)+'px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(txt,W2/2,H2/2+3);});
-      m.emissiveColor=new BABYLON.Color3(.35,.35,.35);m.specularColor=BABYLON.Color3.Black();return m;};
+    const signMat=(txt,bg,fg,w,h,arrow)=>{const m=new BABYLON.StandardMaterial('apS'+Math.random(),scene);
+      m.diffuseTexture=tex(w||1024,h||256,(c,W2,H2)=>{
+        c.fillStyle=bg;c.fillRect(0,0,W2,H2);
+        c.strokeStyle='rgba(0,0,0,.7)';c.lineWidth=Math.max(4,H2*.035);c.strokeRect(2,2,W2-4,H2-4);
+        c.strokeStyle='rgba(255,255,255,.32)';c.lineWidth=Math.max(2,H2*.012);c.strokeRect(H2*.075,H2*.075,W2-H2*.15,H2-H2*.15);
+        c.fillStyle=fg;c.font='900 '+Math.floor(H2*.56)+'px "Arial Narrow",Arial,sans-serif';c.textBaseline='middle';
+        c.shadowColor='rgba(0,0,0,.3)';c.shadowBlur=H2*.012;c.shadowOffsetY=H2*.006;
+        if(arrow){
+          const x=arrow<0?W2*.2:W2*.8,y=H2/2;
+          c.lineWidth=Math.max(8,H2*.075);c.lineCap='square';c.lineJoin='miter';c.beginPath();
+          c.moveTo(x-arrow*W2*.09,y);c.lineTo(x+arrow*W2*.1,y);
+          c.moveTo(x-arrow*W2*.09,y);c.lineTo(x-arrow*W2*.015,y-H2*.2);
+          c.moveTo(x-arrow*W2*.09,y);c.lineTo(x-arrow*W2*.015,y+H2*.2);
+          c.strokeStyle=fg;c.stroke();
+          c.textAlign=arrow<0?'right':'left';
+          c.fillText(txt,arrow<0?W2*.77:W2*.23,y+H2*.015,W2*.48);
+        }else{
+          c.textAlign='center';c.fillText(txt,W2/2,H2/2+H2*.015,W2*.88);
+        }
+      });
+      m.emissiveColor=new BABYLON.Color3(.35,.35,.35);m.specularColor=BABYLON.Color3.Black();
+      m.backFaceCulling=false;litMats.push(m);return m;};
     const plane2=(w,h,x,y,z,rx,ry,m)=>{const p2=BABYLON.MeshBuilder.CreatePlane('apSign',{width:w,height:h},scene);p2.material=m;p2.parent=root;p2.position.set(x,y,z);p2.rotation.x=rx;p2.rotation.y=ry;p2.isPickable=false;return p2;};
+    const taxiSign=(txt,bg,fg,x,z,rotation,arrow)=>{
+      const face=signMat(txt,bg,fg,1024,320,arrow),cy=1.55;
+      box(4.35,1.42,.24,x,.84,z,dark);
+      for(const px of [-1.62,1.62])cylM({height:2.08,diameter:.12,tessellation:8},x+px,1.04,z,metal);
+      const dx=Math.sin(rotation)*.14,dz=Math.cos(rotation)*.14;
+      plane2(4.05,1.2,x+dx,cy,z+dz,0,rotation,face);
+      plane2(4.05,1.2,x-dx,cy,z-dz,0,rotation+Math.PI,face);
+    };
     plane2(70,9,tX-20.4,24,tz,0,Math.PI/2,signMat('TERMINAL 1  ·  '+code,'#0d2236','#ffffff',1024,128));
     plane2(70,9,tX+40.4,24,tz,0,-Math.PI/2,signMat('DEPARTURES  ·  ARRIVALS','#0d2236','#ffd400',1024,128));
     gates.forEach((g,n)=>plane2(7,4,g.x,.12,g.z+g.side*28,Math.PI/2,0,signMat(String(n+1),'#3b3b3b','#ffd400',128,64)));
     connectors.forEach((z,i)=>{
-      const sign=signMat('A'+(i+1),'#ffd400','#111111',256,128);
+      const sx=tx+18,sz=z;
       for(const dz of [-27,27]){
-        const sx=tx+18,sz=z+dz;
-        box(4.8,.12,.3,sx,1.05,sz,dark);
-        for(const dx of [-1.9,1.9])box(.12,2.2,.12,sx+dx,0,sz,dark);
-        plane2(4.5,2.1,sx,2.2,sz,0,0,sign);
-        plane2(4.5,2.1,sx,2.2,sz,0,Math.PI,sign);
+        taxiSign('A'+(i+1),'#101820','#ffd400',sx,sz+dz,0);
       }
+      taxiSign(i%2?'B':'A','#ffd400','#111820',sx-10,sz,0,i%2?1:-1);
+      const runwayId=(rw.des&&rw.des.length)?rw.des.join('-'):'RWY '+String(Math.round(rw.hdg/10)||36).padStart(2,'0');
+      taxiSign(runwayId,'#b51f2b','#ffffff',W/2+20,sz,Math.PI/2);
     });
+    const guardMat=new BABYLON.StandardMaterial('holdShortWigWagM'+code,scene);
+    guardMat.disableLighting=true;guardMat.emissiveColor=new BABYLON.Color3(1,.68,.08);
+    const guard=[];
+    connectors.forEach(z=>[-1,1].forEach(side=>{
+      const lamp=BABYLON.MeshBuilder.CreateSphere('holdShortWigWag',{diameter:.75,segments:8},scene);
+      lamp.parent=root;lamp.position.set(W/2+11,.42,z+side*2.8);lamp.material=guardMat;lamp.isPickable=false;guard.push(lamp);
+    }));
     scene.meshes.forEach(m=>{if(m.name==='apb'&&m.material&&m.material.name.indexOf('apGlass')===0)litMats.push(m.material);});
     {const gx=tX+175,gz=tz-20,gm=mat([.62,.62,.6]);
      const fl=tex(256,256,(c,W2,H2)=>{c.fillStyle='#8c8d8a';c.fillRect(0,0,W2,H2);for(let k=0;k<4;k++){c.fillStyle='#1b2733';c.fillRect(0,k*64+10,W2,40);c.fillStyle='rgba(255,230,160,.9)';c.fillRect(0,k*64+44,W2,3);}});
@@ -9925,9 +10698,18 @@ function createRunway(code){
      veh.push([fx-15,fz+24,9,3.4,3,[.85,.1,.08]],[fx,fz+24,9,3.4,3,[.85,.1,.08]]);}
     {const cx=tx+260,cz=tz+330;box(110,10,50,cx,0,cz,mat([.7,.72,.74],null,1));box(112,.8,52,cx,10,cz,roofM);
      for(let k=0;k<6;k++)box(8,6,.4,cx-45+k*18,0,cz-25.1,dark);}
+    for(const [x,z] of [[tx+40,tz-225],[tx+40,tz-75],[tx+40,tz+75],[tx+40,tz+225]]){
+      const light=new BABYLON.PointLight('apronFlood'+code+'_'+apronLights.length,new BABYLON.Vector3(x,25,z),scene);
+      light.parent=root;light.position.set(x,25,z);light.diffuse=new BABYLON.Color3(1,.82,.58);
+      light.specular=new BABYLON.Color3(1,.86,.68);light.range=180;light.intensity=0;apronLights.push(light);
+    }
     const ob=scene.onBeforeRenderObservable.add(()=>{if(root.isDisposed()){scene.onBeforeRenderObservable.remove(ob);return;}
       const nt=(typeof nightMode!=='undefined')&&nightMode;
-      for(const m of litMats){try{if(m.emissiveColor)m.emissiveColor.set(nt?.9:.06,nt?.78:.07,nt?.5:.08);}catch(e){}}});
+      for(const m of litMats){try{if(m.emissiveColor)m.emissiveColor.set(nt?.9:.06,nt?.78:.07,nt?.5:.08);}catch(e){}}
+      apronLights.forEach(light=>{light.intensity=nt?5.5:0;});
+      const flash=(Math.floor(performance.now()/400)%2)===0;
+      guard.forEach((lamp,i)=>lamp.visibility=flash===((i%2)===0)?1:.12);
+    });
   }
   }
   const lm=(c)=>mat(c,c);
@@ -9989,10 +10771,7 @@ function createRunway(code){
   };
   const litMats=[];
   const glassMat=(us,vs,lit)=>{const m=new BABYLON.StandardMaterial('ksG'+(++_mn),scene);
-    const t=dtex(512,256,(g,W,H)=>{const gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#6d93ae');gr.addColorStop(.55,'#34536b');gr.addColorStop(1,'#213648');g.fillStyle=gr;g.fillRect(0,0,W,H);
-      for(let i=0;i<10;i++){g.fillStyle='rgba(210,235,255,'+(0.04+Math.random()*.06)+')';g.fillRect(Math.random()*W,0,40+Math.random()*90,H);}
-      g.fillStyle='#d3d8dd';for(let x=0;x<=W;x+=32)g.fillRect(x-2,0,4,H);g.fillRect(0,0,W,9);g.fillRect(0,H/2-4,W,8);g.fillRect(0,H-10,W,10);});
-    t.wrapU=t.wrapV=BABYLON.Texture.WRAP_ADDRESSMODE;t.uScale=us;t.vScale=vs;m.diffuseTexture=t;
+    const t=makeTerminalGlassTexture('ksWindowT'+_mn);t.uScale=us;t.vScale=vs;m.diffuseTexture=t;
     m.specularColor=new BABYLON.Color3(.85,.9,.95);m.specularPower=110;m.emissiveColor=new BABYLON.Color3(.05,.06,.07);
     if(scene.environmentTexture){m.reflectionTexture=scene.environmentTexture;m.reflectionFresnelParameters=new BABYLON.FresnelParameters();m.reflectionFresnelParameters.bias=.28;m.reflectionFresnelParameters.power=2.2;}
     if(lit!==false)litMats.push(m);return m;};
@@ -10166,6 +10945,11 @@ function createRunway(code){
        cyl({height:3.8,diameter:4.4,tessellation:12},end[0],6.3,end[1],MT.white);
        gates.push({x:bx+nx*side*(pw/2+14),z:bz+nz*side*(pw/2+14),nx:nx*side,nz:nz*side,pier:k,side,dd,fx:bx,fz:bz});}
    }}
+  if(gates[0]){
+    const g=gates[0],id=window._activeModelId||'b738',dress=window._DRESS&&window._DRESS[id];
+    const nose=dress&&dress.fus?dress.fus[0].z:20;
+    window.apGeo.gateStand={root,x:g.x+g.nx*(nose+2.5),z:g.z+g.nz*(nose+2.5),localYaw:Math.atan2(-g.nx,-g.nz),gateX:g.x,gateZ:g.z,side:g.side};
+  }
   {const yl=[];gates.forEach((g,n)=>{const b=BABYLON.MeshBuilder.CreateBox('ksLine',{width:.35,height:.02,depth:50},scene);b.position.set(g.x+g.nx*27,.115,g.z+g.nz*27);b.rotation.y=Math.atan2(g.nx,g.nz);yl.push(b);});
    merged(yl,MT.yellow,'ksLeadIn');}
   const veh=[];
@@ -10174,6 +10958,7 @@ function createRunway(code){
     const MR=window._modelRoots,DR=window._DRESS,FL=window._FLEET;if(!MR||!DR||!DR.a350)return false;
     const lastEnd={};
     gates.forEach((g,n)=>{
+      if(currentLocation.start==='gate'&&n===0)return;
       const id=parkSet[(n*5+3)%parkSet.length],src=MR[id];if(!src)return;
       const D=DR[id],nose=D&&D.fus?D.fus[0].z:20,span=D&&D.wing?D.wing[D.wing.length-1].s*2:36;
       const key=g.pier+'_'+g.side,half=span/2+3;
@@ -10565,7 +11350,12 @@ const atc=(function(){
       const dest=(typeof FP!=='undefined'&&FP.dest)?FP.dest:'';
       say('a',st.cs+', '+code()+' Delivery, cleared to '+(dest?facility(dest)+' airport':'destination')+' as filed'+(dest&&FP.wps.length?', flight planned route':'')+', runway '+rwy()+', standard departure, climb and maintain 5000, expect flight level '+String(Math.round(((FP&&FP.cruiseAlt)||18000)/100)).padStart(3,'0')+' ten minutes after departure, departure frequency '+F().dep+', squawk '+st.sq+'.'+nf);
       readback('Cleared as filed, runway '+rwy()+', climb 5000, departure '+F().dep+', squawk '+st.sq+', '+st.cs+'.',2600);st.phase='cleared';},900);},
-    push:()=>{say('p','Ground, '+st.cs+', stand '+stand()+', request pushback and start-up.');setTimeout(()=>{if(st.phase==='ramp'||st.phase==='cleared'){say('a',st.cs+', '+code()+' Ground '+F().gnd+', pushback approved, tail '+(Math.random()<.5?'north':'south')+', start-up at your discretion. Call ready to taxi.');readback('Pushback approved, start-up at our discretion, '+st.cs+'.',2200);st.phase='pushed';}else say('a','Negative, '+st.cs+', already moving or clearance required.');},900);},
+    push:()=>{say('p','Ground, '+st.cs+', stand '+stand()+', request pushback and start-up.');setTimeout(()=>{if(st.phase==='ramp'||st.phase==='cleared'){
+      const service=requestGroundService('pushback');
+      if(service.startsWith('Unable')||service.startsWith('Ground services')){say('a',service);return;}
+      say('a',st.cs+', '+code()+' Ground '+F().gnd+', pushback approved, tail '+(Math.random()<.5?'north':'south')+', start-up at your discretion. Call ready to taxi.');
+      readback('Pushback approved, start-up at our discretion, '+st.cs+'.',2200);st.phase='pushed';
+    }else say('a','Negative, '+st.cs+', already moving or clearance required.');},900);},
     taxi:()=>{const arriving=st.arrived;say('p',arriving?'Ground, '+st.cs+', runway vacated, request taxi to the gate.':'Ground, '+st.cs+', ready to taxi.');
       setTimeout(()=>{if(!plane.onGround){say('a','Negative, you are airborne.');return;}
         if(arriving){const n=stand();say('a',st.cs+', '+code()+' Ground '+F().gnd+', taxi to stand '+n+' via taxiway Alpha, Alpha '+(1+((Math.random()*4)|0))+', give way to the company jet on your left.');readback('Taxi to stand '+n+' via Alpha, '+st.cs+'.',2300);st.phase='ramp';}
@@ -11107,6 +11897,7 @@ function playSfx(file,onFail,opts){
   };
   tryNext();
 }
+window.playCabinChime=()=>playSfx('ATTEND.wav',()=>showMsg('CABIN CHIME AUDIO UNAVAILABLE',2500),{priority:4});
 const _ttsFallback=(t,rate,pri=5)=>{try{
   const vol=typeof masterVol==='number'?masterVol:1;
   if(vol<=0)return;
@@ -12128,6 +12919,7 @@ scene.registerBeforeRender(()=>{
   window._simCamMode=camMode;
   // Allow external code to patch weather
   if(window._pendingWxPatch){currentWeather=Object.assign({},currentWeather,window._pendingWxPatch);window._pendingWxPatch=null;}
+  if(currentTOD==='auto')updateSolarTOD(dt);
 
   if(window._replayOn&&window._replayOn()){window._replayStep(dt);}
   else{readInput(dt);physicsStep(dt);window._recStep(dt);}
@@ -12293,14 +13085,15 @@ document.querySelectorAll('.faultBtn[data-inject]').forEach(btn=>{
     const f=btn.dataset.inject;
     if(f==='ENG_FIRE_L')triggerFire('L');
     else if(f==='ENG_FIRE_R')triggerFire('R');
+    else if(f==='APU_FIRE')triggerFire('A');
     else if(faults.has(f)){faults.clear(f);showMsg('CLEARED · '+((FAULTS[f]&&FAULTS[f].label)||f),1500);}
     else faults.inject(f);
   });
 });
 document.querySelector('.faultBtn[data-clear="all"]').addEventListener('click',()=>{
   faults.clearAll();
-  ENG.fireWarning.L=false;ENG.fireWarning.R=false;
-  fireTimers.L=0;fireTimers.R=0;
+  ENG.fireWarning.L=false;ENG.fireWarning.R=false;ENG.fireWarning.A=false;
+  fireTimers.L=0;fireTimers.R=0;fireTimers.A=0;
   showMsg('ALL FAULTS CLEARED',2000);
 });
 const imagerySourceSelect=document.getElementById('imagerySourceSelect');
@@ -12367,7 +13160,6 @@ startBtn.addEventListener('click',async()=>{
     lat=parseFloat(latS);lon=parseFloat(lonS);elev=parseFloat(elevS);code=codeS;
   }
   
-  setTOD(document.getElementById('todSelect').value);
   applyLivery(+liverySel.value);
   currentWeather=WEATHER[wxSel.value]||WEATHER.clear;
   /* Apply turbulence intensity override from selector */
@@ -12379,6 +13171,7 @@ startBtn.addEventListener('click',async()=>{
   applyEnvironment();
   applyWeatherVisuals();
   currentLocation={lat,lon,elev,code,start:document.getElementById('startSel').value};
+  setTOD(document.getElementById('todSelect').value);
   createRunway(currentLocation.code);
   resetAircraft(currentLocation.lat,currentLocation.lon,currentLocation.elev);
   terrainCenter={x:0,z:0};plane.hold=true;
@@ -13382,8 +14175,11 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
   }
   const cabinWinMats=[];
   scene.onBeforeRenderObservable.add(()=>{
-    const lit=(typeof currentTOD!=='undefined')&&(currentTOD==='night'||currentTOD==='dusk'||currentTOD==='golden');
-    const er=lit?(currentTOD==='night'?.82:.52):0,eg=lit?(currentTOD==='night'?.62:.38):0,eb=lit?(currentTOD==='night'?.32:.20):0;
+    const autoNight=isSolarTOD()&&autoDaylight<.16;
+    const autoDusk=isSolarTOD()&&autoTwilight>.45;
+    const lit=(typeof currentTOD!=='undefined')&&(currentTOD==='night'||currentTOD==='dusk'||currentTOD==='golden'||autoNight||autoDusk);
+    const dark=currentTOD==='night'||autoNight;
+    const er=lit?(dark?.82:.52):0,eg=lit?(dark?.62:.38):0,eb=lit?(dark?.32:.20):0;
     for(let i=0;i<cabinWinMats.length;i++)cabinWinMats[i].emissiveColor.set(er,eg,eb);
   });
   function dressModel(id,g){
@@ -14538,12 +15334,12 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         p.isVisible=p._k<Math.max(1,Math.ceil(PER*particleQuality))&&cloudIsVisible(cl,prefs);
         p.position.set(px+wx+p._o.x,cl.y+p._o.y,pz+wz+p._o.z);
         const l=(.62+.38*p._hgt)*tint;
-        if(currentTOD==='golden'||currentTOD==='dusk'){
+        if(currentTOD==='golden'||currentTOD==='dusk'||(isSolarTOD()&&autoTwilight>.2)){
           const rim=.4+0.6*p._hgt;
           p.color.r=Math.min(1,l*(1.05+.12*rim));
           p.color.g=Math.min(1,l*(.86+.10*rim));
           p.color.b=Math.min(1,l*(.72+.12*(1-rim)));
-        }else if(currentTOD==='night'){
+        }else if(currentTOD==='night'||(isSolarTOD()&&autoDaylight<.16)){
           p.color.r=l*.72;p.color.g=l*.84;p.color.b=Math.min(1,l*1.12+.04);
         }else{
           p.color.r=l;p.color.g=l;p.color.b=Math.min(1,l*1.05+.03);
@@ -14560,7 +15356,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
         const moved=(Math.abs(plane.pos.x-lastPx)+Math.abs(plane.pos.z-lastPz))>110;
         if((fr%step)!==0&&!moved)return;
         lastPx=plane.pos.x;lastPz=plane.pos.z;
-        tint=(currentWeather.cloudB||1)*(currentTOD==='night'?.42:currentTOD==='dusk'?.58:currentTOD==='golden'?.92:1);
+        tint=(currentWeather.cloudB||1)*(isSolarTOD()?.42+.58*autoDaylight:(currentTOD==='night'?.42:currentTOD==='dusk'?.58:currentTOD==='golden'?.92:1));
         if(currentTOD==='golden')mat.emissiveColor.set(1,.84,.68);
         else if(currentTOD==='dusk')mat.emissiveColor.set(.95,.76,.72);
         else mat.emissiveColor.set(1,1,1);
@@ -14581,7 +15377,7 @@ NJ.forEach(p=>{if(p.analog)ANALOG_SET.add(p.id);if(p.brand==='airbus')AIRBUS_SET
           const dt=Math.min(.1,engine.getDeltaTime()/1000),target=inCloud>0.02?Math.min(.9,inCloud*.85):0;
           immersion+=(target-immersion)*(1-Math.exp(-dt*2.4));
           window._cloudImmersion=immersion;
-          const night=currentTOD==='night'||currentTOD==='dusk';
+          const night=currentTOD==='night'||currentTOD==='dusk'||(isSolarTOD()&&autoDaylight<.28);
           mistDiv.style.background=night
             ?'radial-gradient(circle at 50% 50%,rgba(126,161,205,.36),rgba(67,91,136,.58))'
             :'radial-gradient(circle at 50% 50%,rgba(235,244,255,.42),rgba(205,224,248,.68))';
@@ -16061,11 +16857,13 @@ void main(){
       lon:Number.isFinite(ll.lon)?ll.lon:CFG.origin.lon,
       alt:Number.isFinite(plane.pos.y)?plane.pos.y:500,
       qx:Number.isFinite(q.x)?q.x:0,
-      qy:Number.isFinite(q.y)?q.y:1,
+      qy:Number.isFinite(q.y)?q.y:0,
       qz:Number.isFinite(q.z)?q.z:0,
-      qw:Number.isFinite(q.w)?q.w:0,
+      qw:Number.isFinite(q.w)?q.w:1,
       spd:Number.isFinite(plane.speed)?plane.speed:0,
       hdg:computeHeadingDeg(),
+      pitch:Number.isFinite(DV.pitch)?DV.pitch:0,
+      bank:Number.isFinite(DV.bank)?DV.bank:0,
       vs:(plane.vel&&Number.isFinite(plane.vel.y))?plane.vel.y:0,
       gearPos:plane.gearPos!=null?plane.gearPos:1,
       flaps:plane.flaps||0,
@@ -16515,15 +17313,22 @@ void main(){
       if(transport==='mqtt'){
         const payload=JSON.stringify(buildTelemetryPayload());
         ws.send(mqttCodec.encodePublish(MQTT_PREFIX+'/state/'+myId,payload));
-        if(dualPfdCode&&Date.now()<dualPfdExpiresAt){
-          ws.send(mqttCodec.encodePublish(MQTT_PREFIX+'/dual/'+dualPfdCode,payload));
-        }else if(dualPfdCode){
-          dualPfdCode='';
-          dualPfdExpiresAt=0;
-        }
       }else{
         ws.send(JSON.stringify(buildTelemetryPayload()));
       }
+    }catch(e){}
+  }
+
+  function pushDualPfdNow(){
+    if(!dualPfdCode)return;
+    if(Date.now()>=dualPfdExpiresAt){
+      dualPfdCode='';
+      dualPfdExpiresAt=0;
+      return;
+    }
+    if(!ws||ws.readyState!==WebSocket.OPEN||!connected||transport!=='mqtt')return;
+    try{
+      ws.send(mqttCodec.encodePublish(MQTT_PREFIX+'/dual/'+dualPfdCode,JSON.stringify(buildTelemetryPayload())));
     }catch(e){}
   }
 
@@ -16785,6 +17590,9 @@ void main(){
     const now=Date.now(),gap=transport==='mqtt'?98:62;
     if(now-lastStateTxMs>=gap){lastStateTxMs=now;pushStateNow();}
   },50);
+  setInterval(()=>{
+    if(window._userStarted)pushDualPfdNow();
+  },33);
   setInterval(()=>{if(!window._userStarted)pushStateNow();},3500);
   setInterval(()=>{
     if(!ws||ws.readyState!==WebSocket.OPEN)return;
@@ -17245,7 +18053,7 @@ const CK_CTRLS=[
   {re:/^(trimwheel(lh|rh)|TrimWheel|PitchTrimWheel)$/,kind:'trim',spec:{label:'PITCH TRIM WHEEL · scroll',state:()=>(plane.elevTrim>0?'NOSE DN ':'NOSE UP ')+Math.abs(Math.round(plane.elevTrim*100)),act:()=>{_ckSnd('knob');plane.elevTrim=Math.max(-1,plane.elevTrim-.03);},
     wheel:d=>{_ckSnd('knob');plane.elevTrim=Math.max(-1,Math.min(1,plane.elevTrim-d*.02));}}},
   {re:/^(BatteryButton|batteryl)$/,kind:'sw',spec:{label:'BATTERY',state:()=>_onOff(ENG.battery),act:()=>{_ckSnd('sw');ENG.battery=!ENG.battery;showMsg('BATTERY '+_onOff(ENG.battery));}}},
-  {re:/^swseatbelt$/,kind:'sw',spec:{label:'SEATBELT SIGNS',state:()=>_onOff(window._belts),act:()=>{_ckSnd('chime');window._belts=!window._belts;showMsg('SEATBELT SIGNS '+_onOff(window._belts));}}},
+  {re:/^swseatbelt$/,kind:'sw',spec:{label:'SEATBELT SIGNS',state:()=>AIRSYS.cabin.beltMode,act:()=>{window._skyCockpitControls.cycleSeatbeltMode();}}},
 ];
 function ckAnimSetup(meshes){
   const groups={};

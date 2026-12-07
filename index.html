@@ -17,10 +17,33 @@
 
 <!-- Microsoft Windows Tile (Optional, makes it look good when pinned to Start) -->
 <meta name="msapplication-TileImage" content="144.png">
-<title>SkyDeck 737 · Pro</title>
-<meta name="description" content="SkyDeck 737 Pro — 3D flight simulator with global multiplayer, plane-to-plane voice radio, detailed aircraft fleet, and real-world satellite terrain.">
-<meta property="og:title" content="SkyDeck 737 · Pro">
-<meta property="og:description" content="3D flight simulator with global multiplayer, plane-to-plane voice radio, detailed aircraft fleet, and real-world satellite terrain.">
+<title>SkyDeck 737 Pro | Online 3D Flight Simulator</title>
+<meta name="description" content="Fly a browser-based 3D flight simulator with interactive cockpits, worldwide airports, live weather, global terrain, multiplayer, and ATC.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://milottc.github.io/skydeck/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SkyDeck 737 Pro">
+<meta property="og:url" content="https://milottc.github.io/skydeck/">
+<meta property="og:title" content="SkyDeck 737 Pro | Online 3D Flight Simulator">
+<meta property="og:description" content="Fly a browser-based 3D flight simulator with interactive cockpits, worldwide airports, live weather, global terrain, multiplayer, and ATC.">
+<meta property="og:image" content="https://milottc.github.io/skydeck/src/assets/images/hero_skydeck_runway_1795051061701.jpg">
+<meta property="og:image:alt" content="Airliner on a lit runway at dusk in SkyDeck 737 Pro">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SkyDeck 737 Pro | Online 3D Flight Simulator">
+<meta name="twitter:description" content="Fly a browser-based 3D flight simulator with interactive cockpits, worldwide airports, live weather, global terrain, multiplayer, and ATC.">
+<meta name="twitter:image" content="https://milottc.github.io/skydeck/src/assets/images/hero_skydeck_runway_1795051061701.jpg">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "SkyDeck 737 Pro",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Web browser",
+  "url": "https://milottc.github.io/skydeck/",
+  "image": "https://milottc.github.io/skydeck/src/assets/images/hero_skydeck_runway_1795051061701.jpg",
+  "description": "Browser-based 3D flight simulator with interactive cockpits, worldwide airports, live weather, global terrain, multiplayer, and ATC."
+}
+</script>
 <style>
 /* ============================================================ */
 /* BABYLON FLIGHT 737 · SOLID GAME UI                           */
@@ -1911,6 +1934,7 @@ body.pfd-hidden #compass {
     <div class="fgTitle">Inject Fault</div>
     <button class="faultBtn" data-inject="ENG_FIRE_L">ENG 1 FIRE</button>
     <button class="faultBtn" data-inject="ENG_FIRE_R">ENG 2 FIRE</button>
+    <button class="faultBtn" data-inject="APU_FIRE">APU FIRE</button>
     <button class="faultBtn" data-inject="HYD_LOSS">HYD PRESS LO</button>
     <button class="faultBtn" data-inject="ELEC_BUS">ELEC BUS OFF</button>
     <button class="faultBtn" data-inject="ADC_FAULT">AIR DATA FAULT</button>
@@ -2489,12 +2513,17 @@ body.pfd-hidden #compass {
           <div class="field">
             <label>Time of Day</label>
             <select id="todSelect">
+              <option value="auto" selected>Auto cycle · 12:00 (24 min/day)</option>
+              <option value="custom">Custom time</option>
               <option value="noon">Midday</option>
               <option value="morning">Morning</option>
               <option value="golden">Golden hour</option>
               <option value="dusk">Dusk</option>
               <option value="night">Night</option>
             </select>
+            <label for="todTimeInput" style="margin-top:8px">Clock time</label>
+            <input id="todTimeInput" type="time" value="12:00" step="60">
+            <div style="font-size:10px;color:#5a7a9a;margin-top:4px">Auto follows solar time. Editing this holds a custom time.</div>
           </div>
           <div class="field">
             <label>Weather</label>
@@ -2520,7 +2549,7 @@ body.pfd-hidden #compass {
               <option value="gate">At gate (cold &amp; dark)</option>
               <option value="final">Short final (gear down, flaps 30)</option>
             </select>
-            <div class="hint">At gate starts cold and dark. Start the APU, then press I for engine 2 and again for engine 1.</div>
+            <div class="hint">At gate starts cold and dark. Switch on the battery and fuel pumps, start the APU, enable APU bleed, then start engine 2 followed by engine 1.</div>
           </div>
           <div class="field">
             <label>Livery</label>
@@ -2588,7 +2617,8 @@ body.pfd-hidden #compass {
             <b>N</b><span>Toggle reversers (ground)</span><b>Space</b><span>Wheel brakes</span>
             <b>↑ / ↓</b><span>Pitch trim</span><b>← / →</b><span>Aileron trim</span>
             <b>Z / X</b><span>Rudder trim</span><b>F / G / B</b><span>Flaps / Gear / Spoilers</span>
-            <b>C or V</b><span>Camera</span><b>I</b><span>Start engines</span>
+            <b>C or V</b><span>Cycle camera modes</span><b>7</b><span>Free camera · WASD / Q-E / drag</span>
+            <b>I</b><span>Start engines</span>
             <b>R</b><span>Respawn</span><b>RMB</b><span>Look around (cockpit)</span>
             <b>1-5</b><span>Flap detents</span><b>P</b><span>Autopilot</span>
             <b>[ / ]</b><span>HDG bug</span><b>PgUp/PgDn</b><span>ALT bug</span>
@@ -2789,6 +2819,7 @@ body.pfd-hidden #compass {
     <span style="color:#5af">Space</span><span>Brakes / Pause replay</span>
     <span style="color:#5af">← →</span><span>Aileron trim / Scrub replay</span>
     <span style="color:#5af">U</span><span>Clean Photo Mode (hide HUD)</span>
+    <span style="color:#5af">7</span><span>Free camera · WASD move, Q/E altitude, drag to look, Shift faster / Ctrl slower</span>
   </div>
 </div>
 
@@ -2797,7 +2828,7 @@ body.pfd-hidden #compass {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/7.31.0/babylonjs.materials.min.js"></script>
 <script src="game.js"></script>
 <script>
-/* Camera navigation: right mouse drag pans; two-finger touch pans and pinches to zoom. */
+/* Keep Babylon's optional orbit/pan gestures available on cameras that use its pointer inputs. */
 (function(){
   const canvas=document.getElementById('renderCanvas');
   if(!canvas)return;
