@@ -1,7 +1,7 @@
 {
-  "name": "SkyDeck 737 · Pro",
-  "short_name": "SkyDeck 737",
-  "description": "A browser-based Boeing 737 flight simulator.",
+  "name": "SkyDeck 737 Pro — 3D Flight Simulator",
+  "short_name": "SkyDeck",
+  "description": "Browser-based 3D flight simulator with interactive cockpits, worldwide airports, live weather, global terrain, and multiplayer ATC.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

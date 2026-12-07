@@ -59,8 +59,8 @@ footer{height:18px;flex:none;text-align:center;color:#667a8c;font:8px monospace;
 <body>
 <header><span>SKYDECK <strong>737</strong> · <span id="displayTitle">PRIMARY FLIGHT DISPLAY</span></span><span id="connection">WAITING FOR FLIGHT DATA</span></header>
 <nav id="displayModes" aria-label="Instrument display">
-<button type="button" data-page="ALL" aria-pressed="true">ALL</button>
-<button type="button" data-page="PFD" aria-pressed="false">PFD</button>
+<button type="button" data-page="ALL" aria-pressed="false">ALL</button>
+<button type="button" data-page="PFD" aria-pressed="true">PFD</button>
 <button type="button" data-page="ND" aria-pressed="false">ND</button>
 <button type="button" data-page="EICAS" aria-pressed="false">EICAS</button>
 <button id="rangeControl" type="button" hidden aria-label="Change traffic display range">RANGE 20 NM</button>
@@ -97,7 +97,7 @@ const MQTT_BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:88
 const te=new TextEncoder(),td=new TextDecoder();
 const LAND={w:1200,h:760},PORT={w:760,h:810};
 const ND_RANGES=[5,10,20,40,80,160];
-let page='ALL',rangeIndex=2;
+let page='PFD',rangeIndex=2;
 let renderTimer=0,lastRender=0,lastStale=null;
 const lastPanelRender={PFD:0,ND:0,EICAS:0};
 const traffic=new Map();
@@ -108,10 +108,15 @@ function line(x1,y1,x2,y2,color,width){ctx.strokeStyle=color||'#dce9f3';ctx.line
 function box(x,y,w,h,stroke,fill,width){ctx.fillStyle=fill||'#07101a';ctx.fillRect(x,y,w,h);ctx.strokeStyle=stroke||'#33495b';ctx.lineWidth=width||2;ctx.strokeRect(x,y,w,h);}
 function roundBox(x,y,w,h,r,stroke,fill){ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill||'#07101a';ctx.fill();ctx.strokeStyle=stroke||'#33495b';ctx.lineWidth=2;ctx.stroke();}
 function attitude(p){
+ if(Number.isFinite(Number(p.pitch))&&Number.isFinite(Number(p.bank))){
+  return {roll:Number(p.bank),pitch:Number(p.pitch)};
+ }
  const x=val(p.qx,0),y=val(p.qy,0),z=val(p.qz,0),w=val(p.qw,1);
- const roll=Math.atan2(2*(w*x+y*z),1-2*(x*x+y*y))*180/Math.PI;
- const pitch=Math.asin(clamp(2*(w*y-z*x),-1,1))*180/Math.PI;
- return {roll:roll,pitch:pitch};
+ const forwardY=2*(y*z-w*x);
+ const rightY=2*(x*y-w*z);
+ const bank=-Math.atan2(rightY,Math.sqrt(Math.max(0,1-rightY*rightY)))*180/Math.PI;
+ const pitch=Math.asin(clamp(forwardY,-1,1))*180/Math.PI;
+ return {roll:bank,pitch:pitch};
 }
 function drawHorizon(cx,cy,rw,rh,roll,pitch){
  ctx.save();ctx.beginPath();ctx.rect(cx-rw/2,cy-rh/2,rw,rh);ctx.clip();
@@ -367,13 +372,17 @@ function drawEicas(p,portrait,stale){
 function drawInstrument(target,type,p,stale,portrait){
  const design=portrait?PORT:LAND,rect=target.getBoundingClientRect();
  const width=Math.max(1,rect.width||design.w),height=Math.max(1,rect.height||design.h);
- const scale=Math.min(window.devicePixelRatio||1,1.25,design.w/width,design.h/height);
- const pixelW=Math.max(1,Math.round(width*scale)),pixelH=Math.max(1,Math.round(height*scale));
+ const pixelRatio=Math.min(window.devicePixelRatio||1,1.25);
+ const pixelW=Math.max(1,Math.round(width*pixelRatio)),pixelH=Math.max(1,Math.round(height*pixelRatio));
  if(target.width!==pixelW)target.width=pixelW;
  if(target.height!==pixelH)target.height=pixelH;
  canvas=target;ctx=target.getContext('2d');
- ctx.setTransform(pixelW/design.w,0,0,pixelH/design.h,0,0);
+ ctx.setTransform(1,0,0,1,0,0);
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.setLineDash([]);
+ ctx.fillStyle='#020609';ctx.fillRect(0,0,pixelW,pixelH);
+ const scale=Math.min(pixelW/design.w,pixelH/design.h);
+ const offsetX=(pixelW-design.w*scale)/2,offsetY=(pixelH-design.h*scale)/2;
+ ctx.setTransform(scale,0,0,scale,offsetX,offsetY);
  if(type==='PFD')drawPfd(p,stale,portrait);
  else if(type==='ND')drawTraffic(p,portrait);
  else drawEicas(p,portrait,stale);
@@ -392,14 +401,14 @@ function draw(p){
   lastPanelRender[type]=now;drawInstrument(target,type,p,stale,portrait);target.dataset.ready='1';
  };
  if(all){
-  render($('pfdAll'),'PFD',75);
-  render($('ndAll'),'ND',180);
-  render($('eicasAll'),'EICAS',300);
- }else render($('pfd'),page,page==='PFD'?65:page==='ND'?90:120);
+  render($('pfdAll'),'PFD',30);
+  render($('ndAll'),'ND',60);
+  render($('eicasAll'),'EICAS',120);
+ }else render($('pfd'),page,page==='PFD'?30:page==='ND'?60:120);
 }
 function scheduleDraw(){
  if(renderTimer||!lastPlayer)return;
- const delay=Math.max(0,66-(performance.now()-lastRender));
+ const delay=Math.max(0,16-(performance.now()-lastRender));
  renderTimer=window.setTimeout(function(){
   renderTimer=0;
   if(!lastPlayer)return;

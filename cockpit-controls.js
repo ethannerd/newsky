@@ -16,11 +16,12 @@
     '.cdGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}',
     '.cdBtn{min-height:54px;padding:8px 5px;border:1px solid #385166;border-radius:9px;background:linear-gradient(180deg,#203247,#111e2d);color:#dbe8f2;font:800 10px/1.25 system-ui;letter-spacing:.55px;cursor:pointer;touch-action:manipulation;transition:transform .08s,border-color .12s,background .12s}',
     '.cdBtn:active{transform:translateY(1px);background:#29465b}',
+    '.cdBtn:disabled{opacity:.42;cursor:not-allowed}',
     '.cdBtn[aria-pressed="true"]{border-color:#69dca2;background:linear-gradient(180deg,#174b3b,#102d28);color:#d8ffe9}',
     '.cdBtn.start{border-color:#d18b45;background:linear-gradient(180deg,#71421c,#3a2415);color:#ffe4b4}',
     '.cdBtn.start:disabled{opacity:.4;cursor:not-allowed}',
     '.cdBtn small{display:block;margin-top:4px;font-size:8px;font-weight:600;letter-spacing:.25px;color:#9fb2c3}',
-    '#cdStatus{margin-top:11px;padding:9px 10px;border-radius:8px;border:1px solid #293e50;background:#081522;color:#9fb6c7;font-size:10px;line-height:1.45;min-height:34px}',
+    '#cdStatus,#cdServiceStatus{margin-top:11px;padding:9px 10px;border-radius:8px;border:1px solid #293e50;background:#081522;color:#9fb6c7;font-size:10px;line-height:1.45;min-height:34px}',
     '#cdStatus.good{color:#9af0c0;border-color:#2a634a}',
     '#cdStatus.warn{color:#ffd18b;border-color:#765323}',
     '#cdChecklist{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}',
@@ -42,14 +43,16 @@
   panel.setAttribute('aria-label', 'Interactive cockpit controls');
   panel.innerHTML = [
     '<div class="cdHead"><strong>FLIGHT DECK · CONTROL STAND</strong><button class="cdClose" type="button" aria-label="Close cockpit controls">×</button></div>',
-    '<p class="cdSub">Tap a control to operate the simulator. Battery and fuel switches are training interlocks for the engine-start command.</p>',
+    '<p class="cdSub">At the gate, switch on the battery, start the APU, wait for it to come online, then start each engine. Fuel pumps and APU bleed come on automatically for this sequence.</p>',
     '<div class="cdSection"><div class="cdLabel">ELECTRICAL & FUEL</div><div class="cdGrid">',
-    '<button class="cdBtn" data-switch="bat1" aria-pressed="false">BATTERY 1<small>DC BUS</small></button>',
-    '<button class="cdBtn" data-switch="bat2" aria-pressed="false">BATTERY 2<small>DC BUS</small></button>',
-    '<button class="cdBtn" data-switch="fuel" aria-pressed="false">FUEL PUMPS<small>FUEL SUPPLY</small></button>',
-    '</div><div id="cdChecklist"><span class="cdPill" data-pill="bat1">BAT 1 OFF</span><span class="cdPill" data-pill="bat2">BAT 2 OFF</span><span class="cdPill" data-pill="fuel">FUEL OFF</span></div></div>',
+    '<button class="cdBtn" data-control="battery" aria-pressed="false">BATTERY<small>MASTER BUS</small></button>',
+    '<button class="cdBtn" data-control="pumps" aria-pressed="false">FUEL PUMPS<small>ALL PUMPS</small></button>',
+    '<button class="cdBtn" data-control="apu" aria-pressed="false">APU<small>MASTER START / STOP</small></button>',
+    '<button class="cdBtn" data-control="apuBleed" aria-pressed="false">APU BLEED<small>START AIR</small></button>',
+    '<button class="cdBtn" data-control="crossBleed" aria-pressed="false">CROSS-BLEED<small>ENGINE START AIR</small></button>',
+    '</div><div id="cdChecklist"><span class="cdPill" data-pill="battery">BATTERY OFF</span><span class="cdPill" data-pill="pumps">FUEL OFF</span><span class="cdPill" data-pill="apu">APU OFF</span><span class="cdPill" data-pill="engines">ENGINES OFF</span></div></div>',
     '<div class="cdSection"><div class="cdLabel">ENGINE CONTROLS</div><div class="cdGrid">',
-    '<button class="cdBtn start" id="cdEngineStart" type="button" disabled>ENGINE START<small>BOTH · I KEY</small></button>',
+    '<button class="cdBtn start" id="cdEngineStart" type="button">ENGINE START<small>START SEQUENCE</small></button>',
     '<button class="cdBtn" data-action="throttleUp">THROTTLE +<small>INCREASE</small></button>',
     '<button class="cdBtn" data-action="throttleDown">THROTTLE −<small>REDUCE</small></button>',
     '</div></div>',
@@ -63,36 +66,131 @@
     '<button class="cdBtn" data-action="camera">CAMERA<small>CHANGE VIEW · C</small></button>',
     '<button class="cdBtn" data-action="brakes">WHEEL BRAKES<small>PRESS · SPACE</small></button>',
     '</div></div>',
-    '<div id="cdStatus" role="status" aria-live="polite">Switch on both batteries and fuel pumps before requesting engine start.</div>'
+    '<div class="cdSection"><div class="cdLabel">CABIN SIGNS & CHIME</div><div class="cdGrid">',
+    '<button class="cdBtn" data-seatbelt-mode="AUTO" aria-pressed="false">BELTS AUTO<small>FOLLOW AIRCRAFT STATE</small></button>',
+    '<button class="cdBtn" data-seatbelt-mode="ON" aria-pressed="false">BELTS ON<small>FORCE SIGN ON</small></button>',
+    '<button class="cdBtn" data-seatbelt-mode="OFF" aria-pressed="false">BELTS OFF<small>FORCE SIGN OFF</small></button>',
+    '<button class="cdBtn" data-cabin-chime type="button">ATTENDANT CHIME<small>PLAY CABIN CHIME</small></button>',
+    '</div><div id="cdCabinStatus" role="status" aria-live="polite">Seatbelt sign mode: AUTO.</div></div>',
+    '<div class="cdSection"><div class="cdLabel">GROUND SERVICES · AT GATE</div><div class="cdGrid">',
+    '<button class="cdBtn" data-service="gpu" aria-pressed="false">GPU POWER<small>CONNECT / DISCONNECT</small></button>',
+    '<button class="cdBtn" data-service="fuel">REFUEL<small>ADD FUEL</small></button>',
+    '<button class="cdBtn" data-service="catering">CATERING<small>DISPATCH TRUCK</small></button>',
+    '<button class="cdBtn" data-service="pushback">PUSHBACK<small>REQUEST TUG</small></button>',
+    '</div><div id="cdServiceStatus" role="status" aria-live="polite">Stop at a gate to request ground services.</div></div>',
+    '<div class="cdSection"><div class="cdLabel">FIRE SUPPRESSION</div><p class="cdSub">Pull the matching handle to isolate fuel and bleed air. With an active FIRE warning, press either discharge button to use a bottle.</p><div class="cdGrid">',
+    '<button class="cdBtn" data-fire="L" aria-pressed="false">ENG 1 FIRE<small>PULL HANDLE</small></button>',
+    '<button class="cdBtn" data-fire="R" aria-pressed="false">ENG 2 FIRE<small>PULL HANDLE</small></button>',
+    '<button class="cdBtn" data-fire="A" aria-pressed="false">APU FIRE<small>PULL HANDLE</small></button>',
+    '<button class="cdBtn" data-discharge="1" type="button">DISCH 1<small>FIRE BOTTLE</small></button>',
+    '<button class="cdBtn" data-discharge="2" type="button">DISCH 2<small>FIRE BOTTLE</small></button>',
+    '</div><div id="cdFireStatus" role="status" aria-live="polite">No active fire. Pulling a handle isolates its system.</div></div>',
+    '<div id="cdStatus" role="status" aria-live="polite">Switch on the battery, then start the APU.</div>'
   ].join('');
 
   document.body.append(toggle, panel);
 
-  const state = { bat1: false, bat2: false, fuel: false, throttleTimer: null };
+  const controls = window._skyCockpitControls;
   const status = panel.querySelector('#cdStatus');
+  const serviceStatus = panel.querySelector('#cdServiceStatus');
   const start = panel.querySelector('#cdEngineStart');
 
   function say(message, kind) {
-    status.textContent = message;
-    status.className = kind || '';
+    if (status.textContent !== message) status.textContent = message;
+    const className = kind || '';
+    if (status.className !== className) status.className = className;
   }
 
-  function ready() {
-    return state.bat1 && state.bat2 && state.fuel;
-  }
-
-  function renderSwitches() {
-    ['bat1', 'bat2', 'fuel'].forEach(function (key) {
-      const on = state[key];
-      const button = panel.querySelector('[data-switch="' + key + '"]');
+  function renderControls() {
+    if (!controls) {
+      say('Aircraft controls are not available. Reload the simulator and try again.', 'warn');
+      return;
+    }
+    const aircraft = controls.getState();
+    const pills = {
+      battery: ['BATTERY ', aircraft.battery],
+      pumps: ['FUEL ', aircraft.fuelPumps],
+      apu: ['APU ', aircraft.apuRunning || aircraft.apuSpooling],
+      engines: ['ENGINES ', aircraft.leftEngine === 'RUNNING' && aircraft.rightEngine === 'RUNNING']
+    };
+    Object.keys(pills).forEach(function (key) {
+      const on = pills[key][1];
       const pill = panel.querySelector('[data-pill="' + key + '"]');
-      button.setAttribute('aria-pressed', String(on));
+      const button = panel.querySelector('[data-control="' + key + '"]');
       pill.classList.toggle('on', on);
-      pill.textContent = (key === 'bat1' ? 'BAT 1 ' : key === 'bat2' ? 'BAT 2 ' : 'FUEL ') + (on ? 'ON' : 'OFF');
+      pill.textContent = pills[key][0] + (on ? 'ON' : 'OFF');
+      if (button) button.setAttribute('aria-pressed', String(on));
     });
-    start.disabled = !ready();
-    if (ready()) say('Electrical buses and fuel pumps ready. Engine start is enabled.', 'good');
-    else say('Engine start locked: turn on BAT 1, BAT 2 and FUEL PUMPS.', 'warn');
+    panel.querySelector('[data-control="apu"]').setAttribute('aria-pressed', String(aircraft.apuRunning || aircraft.apuSpooling));
+    panel.querySelectorAll('[data-seatbelt-mode]').forEach(function (button) {
+      button.setAttribute('aria-pressed', String(button.getAttribute('data-seatbelt-mode') === aircraft.seatbeltMode));
+    });
+    panel.querySelector('#cdCabinStatus').textContent = 'Seatbelt sign ' + (aircraft.seatbeltSignOn ? 'ON' : 'OFF') + ' · mode ' + aircraft.seatbeltMode + '.';
+    const fireLeft = panel.querySelector('[data-fire="L"]');
+    const fireRight = panel.querySelector('[data-fire="R"]');
+    const fireApu = panel.querySelector('[data-fire="A"]');
+    const setFireHandle = function (button, pulled, fire) {
+      button.setAttribute('aria-pressed', String(pulled));
+      button.classList.toggle('start', fire);
+      button.querySelector('small').textContent = pulled
+        ? 'PULLED · PRESS TO RESET'
+        : fire ? 'FIRE · PULL HANDLE' : 'PULL HANDLE';
+    };
+    setFireHandle(fireLeft, aircraft.fireHandleLeft, aircraft.fireLeft);
+    setFireHandle(fireRight, aircraft.fireHandleRight, aircraft.fireRight);
+    setFireHandle(fireApu, aircraft.fireHandleApu, aircraft.fireApu);
+    panel.querySelector('[data-control="apuBleed"]').setAttribute('aria-pressed', String(aircraft.apuBleed));
+    panel.querySelector('[data-control="crossBleed"]').setAttribute('aria-pressed', String(aircraft.crossBleed));
+    panel.querySelector('[data-service="gpu"]').setAttribute('aria-pressed', String(aircraft.externalPower));
+    panel.querySelectorAll('[data-service]').forEach(function (button) {
+      button.disabled = !aircraft.atGate || aircraft.pushingBack;
+    });
+    panel.querySelector('[data-service="pushback"]').querySelector('small').textContent =
+      aircraft.pushingBack ? 'IN PROGRESS' : 'REQUEST TUG';
+    panel.querySelector('[data-discharge="1"]').disabled=!aircraft.fireTarget||!aircraft.fireActive||!aircraft.bottle1;
+    panel.querySelector('[data-discharge="2"]').disabled=!aircraft.fireTarget||!aircraft.fireActive||!aircraft.bottle2;
+    const fireStatus = panel.querySelector('#cdFireStatus');
+    const fireName = aircraft.fireTarget === 'A' ? 'APU' : aircraft.fireTarget === 'L' ? 'ENG 1' : aircraft.fireTarget === 'R' ? 'ENG 2' : '';
+    const fireHandlePulled = aircraft.fireTarget === 'A' ? aircraft.fireHandleApu
+      : aircraft.fireTarget === 'L' ? aircraft.fireHandleLeft
+        : aircraft.fireTarget === 'R' ? aircraft.fireHandleRight : false;
+    const activeFire = aircraft.fireLeft ? 'ENG 1' : aircraft.fireRight ? 'ENG 2' : aircraft.fireApu ? 'APU' : '';
+    if (fireName && aircraft.fireActive) {
+      fireStatus.textContent = fireName + ' FIRE · system isolated. Press an enabled DISCH button to extinguish.';
+    } else if (fireName && fireHandlePulled) {
+      fireStatus.textContent = fireName + (aircraft.bottle1 === false || aircraft.bottle2 === false
+        ? ' fire extinguished. Reset the handle when ready.'
+        : ' handle pulled; no active fire detected.');
+    } else if (activeFire) {
+      fireStatus.textContent = activeFire + ' FIRE WARNING · pull its handle, then discharge a bottle.';
+    } else {
+      fireStatus.textContent = 'No active fire. Pulling a handle isolates its system.';
+    }
+
+    const gate = aircraft.start === 'gate';
+    const gateComplete = gate && aircraft.gateStartStep === 'COMPLETE';
+    const bothRunning = aircraft.leftEngine === 'RUNNING' && aircraft.rightEngine === 'RUNNING';
+    const gateReady = aircraft.powered && aircraft.apuRunning && aircraft.apuBleed;
+    start.disabled = aircraft.starting || gateComplete || (gate && !gateReady) || (!gate && bothRunning);
+    const startLabel = gate
+      ? aircraft.gateStartStep === 'WAIT_L' ? 'START ENGINE 1'
+        : gateComplete ? 'ENGINES RUNNING' : 'START ENGINE 2'
+      : bothRunning ? 'ENGINES RUNNING' : 'ENGINE START';
+    if (start.firstChild.nodeValue !== startLabel) start.firstChild.nodeValue = startLabel;
+    const startNote = start.querySelector('small');
+    const noteText = aircraft.starting ? 'STARTING…' : gate ? 'ONE ENGINE AT A TIME' : 'START SEQUENCE';
+    if (startNote.textContent !== noteText) startNote.textContent = noteText;
+
+    if (gate && !aircraft.powered) say('Gate is cold and dark. Switch on the battery to power the aircraft.', 'warn');
+    else if (gate && !aircraft.fuelPumps) say('Fuel pumps will switch on automatically when you start the APU.', 'warn');
+    else if (gate && aircraft.apuSpooling) say('APU starting. Wait for it to come online before starting an engine.', 'warn');
+    else if (gate && !aircraft.apuRunning) say('Start the APU. The engine start button will unlock when it is ready.', 'warn');
+    else if (gate && !aircraft.apuBleed) say('APU online. APU bleed is coming on; wait before starting an engine.', 'warn');
+    else if (gate && aircraft.gateStartStep === 'WAIT_L') say('Engine 2 is stable. Start engine 1 when ready.', 'good');
+    else if (gateComplete) say('Both engines are running. APU is off.', 'good');
+    else if (gate) say('APU online. Start engine 2, then engine 1.', 'good');
+    else if (aircraft.apuSpooling) say('APU starting.', 'good');
+    else if (bothRunning) say('Both engines are running.', 'good');
   }
 
   function sendKey(key, code) {
@@ -109,16 +207,6 @@
     }, duration);
   }
 
-  // Keep the simulator's documented I-key start sequence behind the panel interlocks.
-  document.addEventListener('keydown', function (event) {
-    if (String(event.key).toLowerCase() !== 'i' || !document.body.classList.contains('cockpit')) return;
-    if (!ready()) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      say('Start inhibited. Turn on BAT 1, BAT 2 and FUEL PUMPS first.', 'warn');
-    }
-  }, true);
-
   toggle.addEventListener('click', function () {
     panel.hidden = !panel.hidden;
     toggle.setAttribute('aria-expanded', String(!panel.hidden));
@@ -131,11 +219,47 @@
   });
 
   panel.addEventListener('click', function (event) {
-    const switchButton = event.target.closest('[data-switch]');
-    if (switchButton) {
-      const key = switchButton.getAttribute('data-switch');
-      state[key] = !state[key];
-      renderSwitches();
+    const beltButton = event.target.closest('[data-seatbelt-mode]');
+    if (beltButton) {
+      controls.setSeatbeltMode(beltButton.getAttribute('data-seatbelt-mode'));
+      renderControls();
+      return;
+    }
+
+    if (event.target.closest('[data-cabin-chime]')) {
+      controls.playCabinChime();
+      return;
+    }
+
+    const serviceButton = event.target.closest('[data-service]');
+    if (serviceButton) {
+      const result = controls.requestGroundService(serviceButton.getAttribute('data-service'));
+      serviceStatus.textContent = result;
+      return;
+    }
+
+    const controlButton = event.target.closest('[data-control]');
+    if (controlButton) {
+      const control = controlButton.getAttribute('data-control');
+      if (control === 'battery') controls.toggleBattery();
+      else if (control === 'pumps') controls.toggleFuelPumps();
+      else if (control === 'apu') controls.toggleAPU();
+      else if (control === 'apuBleed') controls.toggleAPUBleed();
+      else if (control === 'crossBleed') controls.toggleCrossBleed();
+      renderControls();
+      return;
+    }
+
+    const fireButton = event.target.closest('[data-fire]');
+    if (fireButton) {
+      controls.pullFireHandle(fireButton.getAttribute('data-fire'));
+      renderControls();
+      return;
+    }
+    const dischargeButton = event.target.closest('[data-discharge]');
+    if (dischargeButton) {
+      controls.dischargeFireBottle(dischargeButton.getAttribute('data-discharge'));
+      renderControls();
       return;
     }
 
@@ -166,17 +290,8 @@
 
     const engineStartButton = event.target.closest('#cdEngineStart');
     if (engineStartButton) {
-      if (!ready()) {
-        say('Start inhibited. Enable both batteries and fuel pumps.', 'warn');
-        return;
-      }
-      sendKey('i', 'KeyI');
-      start.disabled = true;
-      start.replaceChildren(document.createTextNode('START SENT'));
-      const startNote = document.createElement('small');
-      startNote.textContent = 'BOTH ENGINES';
-      start.appendChild(startNote);
-      say('Engine-start command sent to the simulator (I). Watch the main flight display for aircraft response.', 'good');
+      controls.startEngines();
+      renderControls();
     }
   });
 
@@ -189,5 +304,6 @@
   });
   observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
-  renderSwitches();
+  renderControls();
+  window.setInterval(renderControls, 500);
 })();
